@@ -193,7 +193,7 @@ func (o *Adam) Step() {
 	}
 }
 
-// CosineSchedule: linear warmup from 0 to MaxLR over WarmupSteps, then cosine decay
+// CosineSchedule - linear warmup from 0 to MaxLR over WarmupSteps, then cosine decay
 // to MinLR at TotalSteps, constant MinLR afterwards.
 //
 //	step < W:      lr = MaxLR · (step+1)/W

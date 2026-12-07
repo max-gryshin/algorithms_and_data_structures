@@ -435,6 +435,146 @@ func l03GradDescentSteps() *canvas {
 	return c
 }
 
+// l03GDTaylor: one GD step on f(w) = (w − 3)² from w = 0 (section 6.1). The tangent at w = 0 predicts
+// f − η·g²; the parabola bends up by Δ² on top of it. For η = 0.1 the bend is small, for η = 1.1 it wins.
+func l03GDTaylor() *canvas {
+	f0, g := parabola(0)
+	tangent := func(w float64) float64 { return f0 + g*w }
+	curve := func(w float64) float64 { f, _ := parabola(w); return f }
+
+	const top, pw, ph = 56.0, 300.0, 260.0
+	c := newCanvas(760, 410)
+
+	type frame struct {
+		px, py             func(float64) float64
+		wlo, whi, flo, fhi float64
+	}
+	axes := func(left, wlo, whi, flo, fhi, wstep, fstep float64) frame {
+		fr := frame{
+			px:  func(w float64) float64 { return left + (w-wlo)/(whi-wlo)*pw },
+			py:  func(f float64) float64 { return top + (fhi-f)/(fhi-flo)*ph },
+			wlo: wlo, whi: whi, flo: flo, fhi: fhi,
+		}
+		for k := math.Ceil(wlo / wstep); k*wstep <= whi+1e-9; k++ {
+			v := round2(k * wstep)
+			c.line(fr.px(v), top, fr.px(v), top+ph, pen{color: "#f3f4f6", width: 1})
+			c.text(fr.px(v), top+ph+16, fmt.Sprintf("%g", v), font{anchor: "middle", size: 11, color: muted})
+		}
+		for k := math.Ceil(flo / fstep); k*fstep <= fhi+1e-9; k++ {
+			v := round2(k * fstep)
+			c.line(left, fr.py(v), left+pw, fr.py(v), pen{color: "#f3f4f6", width: 1})
+			c.text(left-6, fr.py(v)+4, minus("%g", v), font{anchor: "end", size: 11, color: muted})
+		}
+		if flo < 0 {
+			c.line(left, fr.py(0), left+pw, fr.py(0), pen{color: cellLine, width: 1})
+		}
+		c.rect(left, top, pw, ph, pen{color: cellLine, width: 1})
+		c.text(left+pw/2, top+ph+34, "w", font{anchor: "middle", size: 14, bold: true})
+		return fr
+	}
+	// plot draws fn over the frame, cutting the line where it leaves the plot.
+	plot := func(fr frame, fn func(float64) float64, p pen) {
+		var seg [][2]float64
+		flush := func() {
+			if len(seg) > 1 {
+				c.polyline(seg, p)
+			}
+			seg = nil
+		}
+		for k := 0; k <= 300; k++ {
+			w := fr.wlo + (fr.whi-fr.wlo)*float64(k)/300
+			f := fn(w)
+			if f < fr.flo || f > fr.fhi {
+				flush()
+				continue
+			}
+			seg = append(seg, [2]float64{fr.px(w), fr.py(f)})
+		}
+		flush()
+	}
+
+	// Left: η = 0.1. The step lands a little above the tangent.
+	{
+		const eta = 0.1
+		d := -eta * g
+		f1, lin := curve(d), tangent(d)
+		fr := axes(60, -0.1, 1.4, 2, 10, 0.2, 1)
+		c.text(60, top-24, fmt.Sprintf("η = %g: шаг маленький, касательная почти права", eta), font{size: 13, bold: true})
+		plot(fr, tangent, pen{color: orange, width: 1.6})
+		plot(fr, curve, pen{color: blue, width: 2.2})
+		x0, x1 := fr.px(0), fr.px(d)
+		c.line(x0, fr.py(f0), x1+40, fr.py(f0), pen{color: muted, width: 1, dash: true})
+		c.text(x1+44, fr.py(f0)+4, fmt.Sprintf("старт: f = %g", f0), font{size: 11, color: muted})
+
+		bx := x1 + 10
+		c.line(bx, fr.py(f0), bx, fr.py(lin), pen{color: orange, width: 2})
+		c.text(bx+6, fr.py((f0+lin)/2)-6, "касательная:", font{size: 11, color: orange})
+		c.text(bx+6, fr.py((f0+lin)/2)+9, minus("−η·g² = %g", round2(lin-f0)), font{size: 11, color: orange, bold: true})
+		c.line(x1-10, fr.py(lin), x1-10, fr.py(f1), pen{color: red, width: 2.5})
+		c.text(x1-14, fr.py(lin)+20, fmt.Sprintf("изгиб: +Δ² = +%.2f", f1-lin), font{size: 11, color: red, anchor: "end", bold: true})
+
+		c.dot(x0, fr.py(f0), 4.5, blue)
+		c.dot(x1, fr.py(lin), 4, orange)
+		c.dot(x1, fr.py(f1), 4.5, blue)
+		c.text(x1+8, fr.py(lin)+16, fmt.Sprintf("прогноз %g", round2(lin)), font{size: 11, color: orange})
+		c.text(x1+8, fr.py(f1)-6, fmt.Sprintf("на деле %.2f", f1), font{size: 11, color: blue, bold: true})
+
+		ay := fr.py(2.6)
+		c.arrow(x0, ay, x1, ay, pen{color: ink, width: 1.6})
+		c.text((x0+x1)/2, ay-7, fmt.Sprintf("Δ = −η·g = %g", round2(d)), font{size: 11, anchor: "middle"})
+	}
+
+	// Right: η = 1.1. The tangent promises a negative loss, the parabola ends higher than it started.
+	{
+		const eta = 1.1
+		d := -eta * g
+		f1, lin := curve(d), tangent(d)
+		fr := axes(440, -0.5, 7.5, -10, 22, 1, 5)
+		c.text(440, top-24, fmt.Sprintf("η = %g: шаг большой, изгиб перевешивает", eta), font{size: 13, bold: true})
+		plot(fr, tangent, pen{color: orange, width: 1.6})
+		plot(fr, curve, pen{color: blue, width: 2.2})
+		x0, x1 := fr.px(0), fr.px(d)
+		c.line(x0, fr.py(f0), fr.px(7.5), fr.py(f0), pen{color: muted, width: 1, dash: true})
+		c.text(x0+6, fr.py(f0)-6, fmt.Sprintf("старт: f = %g", f0), font{size: 11, color: muted})
+
+		c.arrow(x1, fr.py(f1), x1, fr.py(fr.flo)-2, pen{color: red, width: 2, dash: true})
+		c.text(x1-6, fr.py(-3), fmt.Sprintf("касательная: %s", minus("%g", round2(lin))), font{size: 11, color: orange, anchor: "end", bold: true})
+		c.text(x1-6, fr.py(-3)+15, "(ниже графика)", font{size: 11, color: orange, anchor: "end"})
+		c.text(x1-6, fr.py(-6.5)+4, fmt.Sprintf("изгиб: +Δ² = +%.2f", f1-lin), font{size: 11, color: red, anchor: "end", bold: true})
+
+		f3, _ := parabola(3)
+		c.dot(fr.px(3), fr.py(f3), 4, ink)
+		c.text(fr.px(3), fr.py(f3)+16, "минимум", font{size: 11, anchor: "middle"})
+		c.dot(x0, fr.py(f0), 4.5, blue)
+		c.dot(x1, fr.py(f1), 4.5, red)
+		c.text(x1-8, fr.py(f1)-8, fmt.Sprintf("на деле %.2f > %g", f1, f0), font{size: 11, color: red, anchor: "end", bold: true})
+
+		ay := fr.py(19)
+		c.arrow(x0, ay, x1, ay, pen{color: ink, width: 1.6})
+		c.text((x0+x1)/2, ay-7, fmt.Sprintf("Δ = −η·g = %g", round2(d)), font{size: 11, anchor: "middle"})
+	}
+
+	legend := []struct{ text, color string }{
+		{fmt.Sprintf("Синяя: f(w) = (w − 3)². Оранжевая: касательная в w = 0, f ≈ %g − %g·w (наклон g = %s).", f0, -g, minus("%g", g)), ink},
+		{"Касательная обещает −η·g²; парабола добавляет Δ² = η²·g². Масштабы панелей разные.", muted},
+	}
+	for i, l := range legend {
+		c.text(60, top+ph+62+float64(i)*19, l.text, font{size: 12, color: l.color})
+	}
+	return c
+}
+
+// parabola returns f = (w − 3)² and its derivative, computed by autograd.
+func parabola(w float64) (f, g float64) {
+	ws := autograd.S(w)
+	out := ws.Sub(autograd.S(3)).Pow(2)
+	out.Backward()
+	return out.Data, ws.Grad
+}
+
+// round2 hides float noise such as 0.6000000000000001; adding 0 turns −0 into 0.
+func round2(v float64) float64 { return math.Round(v*100)/100 + 0 }
+
 // quadBowl returns f = x² + 2y² and its gradient, computed by autograd.
 func quadBowl(x, y float64) (f, gx, gy float64) {
 	xs, ys := autograd.S(x), autograd.S(y)

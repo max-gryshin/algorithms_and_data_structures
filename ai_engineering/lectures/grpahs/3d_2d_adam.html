@@ -1,0 +1,3300 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adam: неоклассика</title>
+  <!--
+    Версия 2 лаборатории Adam (v1: 3d_2d_adam.html). План: ADAM_LAB_PLAN.md.
+    Добавлено: панель «Рассказ», синхронизированная с timeline; события на timeline;
+    главы 0–9; формулы с подстановкой чисел (KaTeX); сетка гиперпараметров (как рис. 4 статьи).
+    Самопроверка в консоли: selfTest()
+  -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Forum&display=swap" rel="stylesheet" />
+  <script>
+    // Неоклассическая палитра. Шкалы перевёрнуты: исходная вёрстка писалась под тёмную тему
+    // (slate-950 — фон, slate-100 — текст), поэтому 950 здесь — светлая бумага, 50 — чернила.
+    // Так все классы вёрстки и JS остаются прежними, меняется только их смысл.
+    (function () {
+      const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+      // dark → base (400) → paper
+      const scale = (dark, base, paper) => {
+        const o = {};
+        [[50, 0], [100, 0.25], [200, 0.5], [300, 0.75], [400, 1]].forEach(([k, t]) => (o[k] = mix(dark, base, t)));
+        [[500, 0.14], [600, 0.34], [700, 0.55], [800, 0.74], [900, 0.88], [950, 1]].forEach(([k, t]) => (o[k] = mix(base, paper, t)));
+        return o;
+      };
+      const PAPER = '#FBF7EE';
+      const pompeian = scale('#3A0E0A', '#A33327', PAPER);   // помпейский красный — Adam
+      const wedgwood = scale('#13233A', '#3A6290', PAPER);   // синий Веджвуда
+      const gilt = scale('#3D2A06', '#A87A1E', PAPER);       // золото
+      const porphyry = scale('#24112E', '#6E3B87', PAPER);   // порфир
+      const laurel = scale('#18260B', '#4F7A28', PAPER);     // лавр
+      const oxblood = scale('#2E0808', '#8E1E1E', PAPER);    // бычья кровь
+      const madder = scale('#3A1024', '#B04A7A', PAPER);     // марена
+      const terracotta = scale('#3A1A0A', '#B8603A', PAPER); // терракота
+      const ink = {
+        50: '#16120F', 100: '#2A2420', 200: '#3B332C', 300: '#4F463D', 400: '#6F6456', 500: '#8C806F',
+        600: '#B2A68F', 700: '#D2C6AB', 800: '#E5DBC4', 900: '#EFE8D7', 950: '#FAF6EC',
+      };
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"EB Garamond"', 'Georgia', 'serif'],
+              mono: ['"EB Garamond"', 'Georgia', 'serif'],
+              display: ['Forum', '"EB Garamond"', 'serif'],
+            },
+            colors: {
+              white: '#1E1A16',
+              slate: ink, teal: pompeian, sky: wedgwood, pink: wedgwood,
+              amber: gilt, yellow: gilt, violet: porphyry, lime: laurel,
+              rose: oxblood, red: oxblood, fuchsia: madder, orange: terracotta,
+            },
+            borderRadius: { md: '2px', lg: '2px', xl: '3px', '2xl': '3px' },
+          },
+        },
+      };
+    })();
+  </script>
+  <style>
+    /* ===== Неоклассика: мрамор, слоновая кость, помпейский красный, синий Веджвуда, золото ===== */
+    :root {
+      --paper: #FBF7EE; --paper-2: #F4EDDD; --parchment: #EDE4CF;
+      --ink: #2A2420; --ink-soft: #6F6456; --rule: #D2C6AB;
+      --gilt: #A87A1E; --gilt-soft: rgba(168, 122, 30, .45);
+      --pompeian: #A33327; --wedgwood: #3A6290; --jasper: #5B7FA8;
+    }
+    html { color-scheme: light; }
+    body {
+      background-color: var(--paper-2);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .012' numOctaves='5' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .40 0 0 0 0 .33 0 0 0 -2.2 1.25'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)' opacity='.16'/%3E%3C/svg%3E"), radial-gradient(ellipse at 50% -10%, #FFFDF6 0%, var(--paper-2) 60%, var(--parchment) 100%);
+      background-attachment: fixed;
+      color: var(--ink); font-family: 'EB Garamond', Georgia, serif;
+      font-size-adjust: 0.5; /* Гарамон мельче Inter при том же кегле: выравниваем по высоте строчных */
+      font-feature-settings: 'kern', 'liga', 'onum';
+    }
+    .font-mono, .tabular-nums, input, select { font-variant-numeric: lining-nums tabular-nums; font-feature-settings: 'lnum', 'tnum'; }
+    .tabular-nums { font-variant-numeric: lining-nums tabular-nums; }
+    ::selection { background: rgba(168, 122, 30, .28); color: var(--ink); }
+
+    /* Заголовки — римская капитель */
+    h1, h3, .tab-btn, #chapter-num, .uppercase, #landscape-tabs button, #mode-3d-btn, #mode-2d-btn, #btn-play {
+      font-family: 'Forum', 'EB Garamond', serif; font-weight: 400 !important; letter-spacing: .06em;
+    }
+    h1 { text-transform: uppercase; letter-spacing: .14em; font-size: 1.2rem !important; }
+    h3 { text-transform: uppercase; letter-spacing: .12em; font-size: 12.5px !important; color: var(--ink) !important; }
+    h3::before { content: '❦'; color: var(--gilt); margin-right: .45em; font-size: 1.05em; letter-spacing: 0; }
+    #chapter-title { font-family: 'EB Garamond', serif; font-style: italic; font-weight: 500 !important; font-size: 1rem !important; }
+    #chapter-num { letter-spacing: .18em; }
+
+    /* Шапка: мраморная плита с меандром */
+    header.nc-header { background: rgba(251, 247, 238, .92) !important; border-bottom: 1px solid var(--rule) !important; }
+    header.nc-header::after {
+      content: ''; position: absolute; left: 0; right: 0; bottom: -13px; height: 12px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'%3E%3Cpath d='M0 11.25H24M0 .75H24M3 11.25V3.5H15V9H7.5V6H11' fill='none' stroke='%23A87A1E' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x; background-size: 24px 12px; opacity: .8; pointer-events: none;
+    }
+    .nc-cameo {
+      width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 35% 30%, #7C9CC0 0%, var(--jasper) 45%, #45658C 100%);
+      color: #FBF7EE; font-family: 'Forum', serif; font-size: 22px; line-height: 1;
+      text-shadow: 0 1px 0 rgba(0, 0, 0, .25), 0 -1px 0 rgba(255, 255, 255, .35);
+      box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--gilt), 0 0 0 6px var(--paper), 0 0 0 7px var(--gilt-soft), 0 4px 10px rgba(60, 40, 20, .25);
+    }
+
+    /* Карточки: плита с золотой внутренней рамкой */
+    .nc-card {
+      background: linear-gradient(180deg, rgba(255, 253, 247, .97), rgba(250, 245, 233, .97)) !important;
+      border-color: var(--rule) !important;
+      outline: 1px solid var(--gilt-soft); outline-offset: -6px;
+      box-shadow: 0 1px 0 #fff inset, 0 12px 28px -18px rgba(70, 50, 25, .45), 0 2px 4px -2px rgba(70, 50, 25, .15) !important;
+    }
+    #viewport { border-color: var(--rule) !important; box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--gilt-soft); }
+
+    /* Ползунки: тонкая нить и золотой медальон */
+    input[type='range'] { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+    input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 0; background: linear-gradient(var(--rule), var(--rule)) center/100% 1px no-repeat, linear-gradient(var(--ink-soft), var(--ink-soft)) center/100% 3px no-repeat; opacity: .9; border: none; }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 16px; height: 16px; border-radius: 50%;
+      background: radial-gradient(circle, var(--pompeian) 0 2.5px, #FFFDF6 3px); border: 1.5px solid var(--gilt);
+      margin-top: -6px; box-shadow: 0 0 0 2px var(--paper), 0 2px 4px rgba(60, 40, 20, .35);
+      transition: transform 0.12s ease;
+    }
+    input[type='range']::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    input[type='range']::-moz-range-track { height: 3px; background: var(--ink-soft); border: none; }
+    input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, var(--pompeian) 0 2.5px, #FFFDF6 3px); border: 1.5px solid var(--gilt); }
+    input[type='range'].scrubber::-webkit-slider-thumb {
+      width: 20px; height: 20px; margin-top: -8px;
+      background: radial-gradient(circle, #FBF7EE 0 2px, var(--pompeian) 2.5px 6px, #C9A24A 6.5px);
+      border: 1px solid #6E1D16; box-shadow: 0 0 0 2px var(--paper), 0 2px 6px rgba(110, 29, 22, .45);
+    }
+    canvas { display: block; }
+
+    /* Подсветка блоков, о которых говорит текущая реплика */
+    .hl-glow { box-shadow: 0 0 0 2px var(--gilt), 0 0 0 5px rgba(168, 122, 30, .15), 0 0 24px rgba(168, 122, 30, .35) !important; transition: box-shadow 0.25s ease; }
+
+    /* Табы правой колонки */
+    .tab-btn { padding: 6px 9px 5px; border-radius: 0; font-size: 12.5px; color: var(--ink-soft); text-transform: uppercase; border-bottom: 3px double transparent; transition: all .15s; }
+    .tab-btn:hover { color: var(--ink); }
+    .tab-btn.active { color: var(--pompeian); background: transparent; border-bottom-color: var(--gilt); }
+
+    /* Транскрипт */
+    .tr-row { display: flex; gap: 8px; padding: 6px 8px; border-radius: 2px; cursor: pointer; border: 1px solid transparent; transition: background .15s, opacity .15s; }
+    .tr-row:hover { background: rgba(168, 122, 30, .07); }
+    .tr-row.future { opacity: 0.42; }
+    .tr-row.current { border-color: var(--gilt-soft); border-left: 3px solid var(--pompeian); background: rgba(168, 122, 30, .08); }
+    .tr-row .tr-t { flex: none; font-family: 'EB Garamond', serif; font-variant-numeric: lining-nums tabular-nums; font-style: italic; font-size: 11.5px; color: var(--pompeian); min-width: 38px; padding-top: 1px; }
+    .tr-row.ev .tr-body { font-size: 12px; color: #4F463D; }
+    .tr-row .tr-body { font-size: 13px; line-height: 1.5; color: var(--ink); }
+
+    /* Метки событий над ползунком */
+    .tl-mark { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; cursor: pointer; border: 1.5px solid var(--paper); box-shadow: 0 0 0 1px rgba(42, 36, 32, .35); z-index: 3; transition: transform .12s; }
+    .tl-mark:hover { transform: scale(1.5); }
+    .tl-beat { position: absolute; top: 0; width: 2px; height: 7px; margin-left: -1px; background: var(--ink); opacity: .55; border-radius: 0; cursor: pointer; z-index: 3; }
+
+    /* Сетка гиперпараметров */
+    .grid-cell { position: relative; height: 26px; border-radius: 1px; font: 600 11px 'EB Garamond', serif; font-variant-numeric: lining-nums tabular-nums; display: flex; align-items: center; justify-content: center; cursor: pointer; color: rgba(42, 36, 32, .85); transition: transform .1s; }
+    .grid-cell:hover { transform: scale(1.12); z-index: 2; }
+    .grid-cell.here { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
+    .grid-cell.dark-text { color: rgba(251, 247, 238, .92); }
+
+    /* Подсказки «?» */
+    .help-btn { width: 18px; height: 18px; border-radius: 50%; font-size: 12px; font-style: italic; font-weight: 600; color: var(--gilt); border: 1px solid var(--gilt-soft); background: var(--paper); }
+    .help-btn:hover { color: var(--pompeian); border-color: var(--gilt); }
+    .help-pop { position: absolute; z-index: 40; left: 8px; right: 8px; top: 40px; padding: 10px 12px; border-radius: 2px; background: #FFFDF7; border: 1px solid var(--rule); outline: 1px solid var(--gilt-soft); outline-offset: -4px; font-size: 12.5px; line-height: 1.55; color: #3B332C; box-shadow: 0 14px 30px -10px rgba(60, 40, 20, .35); }
+
+    /* Карточка рассказа: страница книги с буквицей */
+    .story-card { background: #FFFDF7 !important; border-color: var(--rule) !important; border-left: 3px solid var(--pompeian) !important; font-size: 14px !important; line-height: 1.6 !important; }
+
+    select { background-image: none; }
+    .katex { font-size: 1.04em; }
+    .formula-row .katex { font-size: 0.98em; }
+    .story-card .katex-display { margin: .4em 0; overflow-x: auto; overflow-y: hidden; }
+    #transcript::-webkit-scrollbar, #formulas-body::-webkit-scrollbar { width: 6px; }
+    #transcript::-webkit-scrollbar-thumb, #formulas-body::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 0; }
+
+    /* Подпись под всей страницей */
+    .nc-colophon { text-align: center; font-family: 'Forum', serif; letter-spacing: .3em; font-size: 11px; color: var(--ink-soft); text-transform: uppercase; padding: 8px 0 28px; }
+    .nc-colophon::before, .nc-colophon::after { content: '— ❧ —'; letter-spacing: .2em; color: var(--gilt); margin: 0 1em; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <header class="nc-header border-b border-slate-800/90 bg-slate-950/85 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1680px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="nc-cameo mx-1.5" aria-hidden="true">∇</div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Adam: лаборатория с рассказом</h1>
+            <span class="text-[12px] italic px-2 py-0.5 text-sky-300 border-y border-amber-500/50">Kingma &amp; Ba, ICLR MMXV</span>
+          </div>
+          <p class="text-[13px] italic text-slate-400 hidden sm:block">Momentum (m<sub>t</sub>) + RMSProp (v<sub>t</sub>) + поправка на старт (1 &minus; &beta;<sup>t</sup>) · L03 §6.5</p>
+        </div>
+      </div>
+
+      <div class="flex items-center bg-slate-900 p-1 rounded-xl border border-slate-700/90 shadow-inner">
+        <button id="mode-3d-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition">3D поверхность</button>
+        <button id="mode-2d-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition">2D контуры</button>
+      </div>
+
+      <label class="flex items-center gap-2 text-xs text-slate-300">
+        <span class="font-semibold">Глава</span>
+        <select id="chapter-select" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100 max-w-[260px]"></select>
+      </label>
+    </div>
+  </header>
+
+  <main class="max-w-[1680px] mx-auto px-4 sm:px-6 pt-8 pb-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <!-- ЛЕВАЯ КОЛОНКА: поверхность, timeline, графики -->
+    <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-5 min-w-0">
+      <section class="rounded-2xl bg-[#111827]/95 nc-card border border-slate-800 p-4 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div class="flex flex-wrap gap-1.5" id="landscape-tabs">
+            <button data-landscape="rosenbrock" class="landscape-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">Овраг Розенброка</button>
+            <button data-landscape="ravine" class="landscape-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">Эллипс с шумом</button>
+            <button data-landscape="saddle" class="landscape-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">Седловая точка</button>
+            <button data-landscape="sparse" class="landscape-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">Разреженные градиенты</button>
+            <button data-landscape="lecture" class="landscape-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">Пример из лекции</button>
+            <button data-landscape="reddi" class="landscape-tab px-3 py-1.5 rounded-lg text-xs font-semibold transition">Контрпример Reddi</button>
+          </div>
+          <div id="viewport-hint" class="text-xs text-slate-400 flex items-center gap-1.5"></div>
+        </div>
+
+        <div id="landscape-desc" class="mt-3 px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-800/80 text-xs text-slate-300 leading-relaxed"></div>
+
+        <div id="viewport" class="relative mt-3 w-full aspect-[16/10] sm:aspect-[16/9] rounded-xl overflow-hidden border border-slate-800 bg-[#EFE9DC] select-none">
+          <div id="three-container" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+          <canvas id="landscape-canvas" class="w-full h-full cursor-crosshair hidden"></canvas>
+
+          <div id="badges" class="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none z-10 rounded-lg">
+            <div class="px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur border border-slate-700/80 text-xs font-mono tabular-nums">
+              Шаг <span id="badge-step" class="text-teal-300 font-bold">0</span> / <span id="badge-max-step" class="text-slate-400">300</span>
+            </div>
+            <div class="hidden sm:block px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur border border-slate-700/80 text-xs font-mono tabular-nums text-slate-300">
+              <span id="badge-opt" class="font-sans font-semibold">Adam</span>: &theta;<sub>t</sub> = (<span id="badge-theta-x">0.00</span>, <span id="badge-theta-y">0.00</span>)
+            </div>
+            <div class="hidden sm:block px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur border border-slate-700/80 text-xs font-mono tabular-nums text-sky-300">
+              Loss = <span id="badge-loss">0.000</span>
+            </div>
+          </div>
+
+          <div id="controls-3d-overlay" class="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+            <button id="cam-iso" class="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-medium text-slate-200 transition">Изометрия</button>
+            <button id="cam-top" class="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-medium text-slate-200 transition">Вид сверху</button>
+            <button id="cam-side" class="px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-medium text-slate-200 transition">Профиль</button>
+          </div>
+          <div id="controls-2d-overlay" class="absolute top-3 right-3 hidden items-center gap-1.5 z-10">
+            <label class="px-2.5 py-1 rounded-lg bg-slate-950/85 border border-slate-700/80 text-[11px] font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" id="toggle-vecfield" class="rounded accent-sky-400 w-3.5 h-3.5" checked /> Поле антиградиентов
+            </label>
+          </div>
+
+          <div id="legend" class="legend-box absolute bottom-3 left-3 right-3 sm:right-auto px-3 py-2 rounded-xl bg-slate-950/85 backdrop-blur border border-slate-800 hidden sm:flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs z-10"></div>
+        </div>
+
+        <!-- На телефоне легенда под картинкой, чтобы не закрывать траектории -->
+        <div id="legend-m" class="legend-box sm:hidden mt-2 px-3 py-2 rounded-xl bg-slate-950/85 border border-slate-800 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs"></div>
+
+        <!-- Timeline -->
+        <div id="timeline-row" class="mt-4 pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 rounded-lg">
+          <div class="flex items-center justify-center gap-1.5">
+            <button id="btn-reset" title="В начало (t=0)" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/></svg>
+            </button>
+            <button id="btn-prev" title="Шаг назад (←)" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <button id="btn-play" title="Старт/пауза (пробел)" class="px-4 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-slate-950 text-[13px] uppercase flex items-center gap-1.5 transition shadow-md shadow-teal-900/30 border border-amber-500">
+              <span id="play-icon">▶</span><span id="play-text">Старт</span>
+            </button>
+            <button id="btn-next" title="Шаг вперёд (→)" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+            <button id="btn-speed" title="Скорость" class="px-2 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono font-semibold text-sky-300 border border-slate-700 transition">1x</button>
+          </div>
+          <div class="flex-1 flex items-center gap-3">
+            <span class="text-xs font-mono text-slate-400">t=0</span>
+            <div class="relative flex-1 py-2">
+              <div id="timeline-marks" class="absolute inset-x-0 top-0 h-[7px]"></div>
+              <input type="range" id="timeline-scrubber" min="0" max="300" value="0" class="scrubber w-full relative" />
+              <div id="timeline-events" class="absolute inset-x-0 bottom-[-6px] h-[10px]"></div>
+            </div>
+            <span id="scrubber-max-label" class="text-xs font-mono text-slate-400 tabular-nums">300</span>
+          </div>
+        </div>
+        <p class="mt-1 text-[10.5px] text-slate-500">Тёмные штрихи над ползунком — реплики главы, цветные точки под ним — события. Клик перематывает. Клавиши: ← → шаг, пробел — пуск.</p>
+      </section>
+
+      <!-- Графики -->
+      <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div id="chart-loss-card" class="relative rounded-2xl bg-[#111827]/95 nc-card border border-slate-800 p-3.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 class="text-xs font-semibold text-white">I. Loss f(&theta;<sub>t</sub>)</h3>
+              <p class="text-[11px] text-slate-400">Как быстро спускаемся</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="toggle-log-loss" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-sky-300 transition">log</button>
+              <button class="help-btn" data-help="help-loss">?</button>
+            </div>
+          </div>
+          <div id="help-loss" class="help-pop hidden">
+            По горизонтали — шаг t (0…300), по вертикали — loss в точке каждого оптимизатора. В режиме <b>log</b> одно деление вниз = loss в 10 раз меньше; так видно и начало, и хвост. Вертикальный пунктир — текущий шаг. Цвета — как в легенде на поверхности. Смотрите: кто раньше уходит вниз и кто «дрожит» у дна.
+          </div>
+          <div class="w-full h-40 rounded-lg bg-slate-950 border border-slate-800/80 overflow-hidden"><canvas id="chart-loss" class="w-full h-full"></canvas></div>
+        </div>
+
+        <div id="chart-bias-card" class="relative rounded-2xl bg-[#111827]/95 nc-card border border-slate-800 p-3.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 class="text-xs font-semibold text-white">II. Поправка на старт</h3>
+              <p class="text-[11px] text-slate-400"><span id="bias-axis-label">v<sub>y</sub></span>: смещённый vs исправленный</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="toggle-bias-axis" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-pink-300 transition">ось Y</button>
+              <button class="help-btn" data-help="help-bias">?</button>
+            </div>
+          </div>
+          <div id="help-bias" class="help-pop hidden">
+            <b>Синий пунктир</b> — v<sub>t</sub>, скользящее среднее g² по выбранной оси. Оно стартует с нуля, поэтому в начале занижено. <b>Красная</b> — v̂<sub>t</sub> = v<sub>t</sub>/(1−β₂ᵗ), исправленная оценка. <b>Серая</b> (своя шкала 0…1 справа) — множитель 1−β₂ᵗ: во сколько раз v занижено. Пока серая далеко от 1, поправка работает. Окно по t подстраивается под β₂.
+          </div>
+          <div class="w-full h-40 rounded-lg bg-slate-950 border border-slate-800/80 overflow-hidden"><canvas id="chart-bias" class="w-full h-full"></canvas></div>
+        </div>
+
+        <div id="chart-step-card" class="relative rounded-2xl bg-[#111827]/95 nc-card border border-slate-800 p-3.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div>
+              <h3 class="text-xs font-semibold text-white">III. Длина шага и SNR</h3>
+              <p class="text-[11px] text-slate-400">max<sub>i</sub>|&Delta;&theta;<sub>i</sub>| в единицах α</p>
+            </div>
+            <button class="help-btn" data-help="help-step">?</button>
+          </div>
+          <div id="help-step" class="help-pop hidden">
+            <b>Красная</b> — max<sub>i</sub>|Δθ<sub>i</sub>| у Adam: сдвиг самой быстрой координаты. <b>Синий пунктир</b> — то же без поправки, <b>зелёная</b> — конструктор (если включены). <b>Серый пунктир</b> — α. <b>Чёрная</b> — теоретический потолок α(1−β₁)/√(1−β₂) из статьи (§2.1), он выше α, когда (1−β₁) &gt; √(1−β₂); при 0.9/0.999 это 3.16α. <b>Золотая/терракотовая</b> — SNR = |m̂|/√v̂ по X и Y, в масштабе «SNR 1 = линия α». SNR → 0 означает: знак градиента скачет, и шаг сжимается сам.
+          </div>
+          <div class="w-full h-40 rounded-lg bg-slate-950 border border-slate-800/80 overflow-hidden"><canvas id="chart-step" class="w-full h-full"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ПРАВАЯ КОЛОНКА: табы -->
+    <aside class="lg:col-span-5 xl:col-span-4 flex flex-col gap-5 min-w-0">
+      <section id="right-tabs" class="rounded-2xl bg-[#111827]/95 nc-card border border-slate-800 p-3 shadow-xl flex flex-col lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)]">
+        <nav class="flex flex-wrap gap-1 pb-2 border-b border-slate-800">
+          <button class="tab-btn active" data-tab="story">Рассказ</button>
+          <button class="tab-btn" data-tab="formulas">Формулы</button>
+          <button class="tab-btn" data-tab="params">Параметры</button>
+          <button class="tab-btn" data-tab="grid">Сетка</button>
+          <button class="tab-btn" data-tab="memory">Память β</button>
+          <button class="tab-btn" data-tab="builder">Конструктор</button>
+        </nav>
+
+        <!-- Рассказ -->
+        <div id="tab-story" class="tab-pane flex flex-col min-h-0 flex-1 pt-3">
+          <div class="flex items-center gap-2">
+            <button id="chapter-prev" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs" title="Предыдущая глава">◀</button>
+            <div class="flex-1 min-w-0">
+              <div id="chapter-num" class="text-[10.5px] uppercase tracking-wider text-teal-300 font-semibold"></div>
+              <div id="chapter-title" class="text-sm font-bold text-white truncate"></div>
+            </div>
+            <button id="chapter-next" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs" title="Следующая глава">▶</button>
+          </div>
+
+          <div id="story-dirty" class="hidden mt-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+            <span>Параметры изменены: реплики описывают исходную сцену главы.</span>
+            <button id="story-restore" class="flex-none px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-semibold">Вернуть</button>
+          </div>
+
+          <div id="story-card" class="story-card mt-3 p-3.5 rounded-xl bg-slate-950/80 border border-teal-500/30 text-[13px] leading-relaxed text-slate-100"></div>
+          <div id="story-actions" class="flex flex-wrap gap-1.5 mt-2"></div>
+          <div id="story-events" class="mt-2 space-y-1"></div>
+
+          <div class="flex items-center justify-between gap-2 mt-3">
+            <div class="flex gap-1.5">
+              <button id="beat-prev" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">◀ реплика</button>
+              <button id="beat-next" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px]">реплика ▶</button>
+            </div>
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
+              <input type="checkbox" id="story-pause" class="accent-teal-400" checked /> пауза на репликах
+            </label>
+          </div>
+
+          <div class="mt-3 text-[10.5px] uppercase tracking-wider text-slate-500 font-semibold">Транскрипт главы</div>
+          <div id="transcript" class="mt-1 overflow-y-auto min-h-[160px] max-h-[340px] lg:max-h-none lg:flex-1 pr-1 space-y-0.5"></div>
+        </div>
+
+        <!-- Формулы -->
+        <div id="tab-formulas" class="tab-pane hidden flex-col min-h-0 flex-1 pt-3">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-bold text-white">Шаг t = <span id="f-t" class="font-mono text-teal-300">0</span></div>
+            <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700">
+              <button data-faxis="X" class="faxis px-2.5 py-1 rounded-md text-[11px] font-semibold">ось X</button>
+              <button data-faxis="Y" class="faxis px-2.5 py-1 rounded-md text-[11px] font-semibold">ось Y</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Adam считает каждую координату отдельно. Ниже — числа шага t по выбранной оси, с подстановкой (как таблица в L03 §6.5).</p>
+          <div id="formulas-body" class="mt-2 space-y-2 overflow-y-auto pr-1 lg:flex-1"></div>
+        </div>
+
+        <!-- Параметры -->
+        <div id="tab-params" class="tab-pane hidden flex-col pt-3 overflow-y-auto">
+          <div class="flex items-center justify-between pb-2">
+            <span class="text-[11px] text-slate-400">α — шаг Adam/RMSProp (в лекции η)</span>
+            <button id="btn-reset-params" class="text-xs text-sky-400 hover:text-sky-300 underline underline-offset-2">Сбросить</button>
+          </div>
+          <div class="space-y-4">
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <label for="slider-alpha" class="font-medium text-slate-200"><span class="font-mono text-sky-400 font-semibold">α</span> — размер шага Adam</label>
+                <span id="val-alpha" class="font-mono font-semibold text-sky-300 tabular-nums bg-slate-950 px-2 py-0.5 rounded border border-slate-800">0.050</span>
+              </div>
+              <input type="range" id="slider-alpha" min="0.001" max="0.500" step="0.001" value="0.050" class="w-full" />
+              <p class="text-[11px] text-slate-400 mt-1">Шаг Adam ≈ α по каждой координате, в единицах параметра (не зависит от масштаба loss).</p>
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <label for="slider-beta1" class="font-medium text-slate-200"><span class="font-mono text-amber-400 font-semibold">β₁</span> — память m (направление)</label>
+                <span id="val-beta1" class="font-mono font-semibold text-amber-300 tabular-nums bg-slate-950 px-2 py-0.5 rounded border border-slate-800">0.90</span>
+              </div>
+              <input type="range" id="slider-beta1" min="0.00" max="0.99" step="0.01" value="0.90" class="w-full" />
+              <p id="hint-beta1" class="text-[11px] text-slate-400 mt-1"></p>
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <label for="slider-beta2" class="font-medium text-slate-200"><span class="font-mono text-violet-400 font-semibold">β₂</span> — память v (масштаб)</label>
+                <span id="val-beta2" class="font-mono font-semibold text-violet-300 tabular-nums bg-slate-950 px-2 py-0.5 rounded border border-slate-800">0.999</span>
+              </div>
+              <input type="range" id="slider-beta2" min="0" max="0.9999" step="0.0001" value="0.999" class="w-full" />
+              <p id="hint-beta2" class="text-[11px] text-slate-400 mt-1"></p>
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="font-medium text-slate-200"><span class="font-mono text-teal-400 font-semibold">ε</span> — защита от деления на 0</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2" id="epsilon-group">
+                <button data-eps="1e-8" class="eps-btn py-1.5 rounded-lg text-xs font-mono">10⁻⁸</button>
+                <button data-eps="1e-5" class="eps-btn py-1.5 rounded-lg text-xs font-mono">10⁻⁵</button>
+                <button data-eps="1e-1" class="eps-btn py-1.5 rounded-lg text-xs font-mono">10⁻¹</button>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-800/80">
+              <div class="flex justify-between items-center text-xs mb-1.5">
+                <span class="font-medium text-slate-200">Масштаб loss (= масштаб g)</span>
+              </div>
+              <div class="grid grid-cols-4 gap-2" id="scale-group">
+                <button data-scale="1e-9" class="scale-btn py-1.5 rounded-lg text-xs font-mono">×10⁻⁹</button>
+                <button data-scale="0.01" class="scale-btn py-1.5 rounded-lg text-xs font-mono">×0.01</button>
+                <button data-scale="1" class="scale-btn py-1.5 rounded-lg text-xs font-mono">×1</button>
+                <button data-scale="100" class="scale-btn py-1.5 rounded-lg text-xs font-mono">×100</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label for="slider-noise" class="text-slate-300">Шум батча σ</label><span id="val-noise" class="font-mono text-slate-200 tabular-nums">0.15</span></div>
+                <input type="range" id="slider-noise" min="0.0" max="1.5" step="0.05" value="0.15" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label for="slider-sparse" class="text-slate-300">g<sub>y</sub> раз в N шагов</label><span id="val-sparse" class="font-mono text-slate-200 tabular-nums">1</span></div>
+                <input type="range" id="slider-sparse" min="1" max="20" step="1" value="1" class="w-full" />
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-800/80 space-y-3">
+              <p class="text-[11px] text-slate-400">Для сравнения. У SGD и Momentum шаг = η·g (зависит от величины градиента), поэтому их η в других единицах, чем α.</p>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label for="slider-eta" class="text-slate-300"><span class="font-mono text-slate-200">η</span> — шаг SGD и Momentum</label><span id="val-eta" class="font-mono text-slate-200 tabular-nums">0.02</span></div>
+                <input type="range" id="slider-eta" min="0.001" max="0.300" step="0.001" value="0.02" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><label for="slider-betarms" class="text-slate-300"><span class="font-mono text-violet-300">β</span> RMSProp</label><span id="val-betarms" class="font-mono text-slate-200 tabular-nums">0.90</span></div>
+                <input type="range" id="slider-betarms" min="0.5" max="0.999" step="0.001" value="0.9" class="w-full" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Память β: ядро EMA и кривая поправки -->
+        <div id="tab-memory" class="tab-pane hidden flex-col pt-3 overflow-y-auto">
+          <p class="text-[11px] text-slate-400 leading-relaxed">Скользящее среднее $m_t = \beta m_{t-1} + (1-\beta) g_t$ — это сумма прошлых градиентов с весами $(1-\beta)\beta^k$, где $k$ — сколько шагов назад. Столбики — эти веса, серая линия — накопленная доля (сколько веса в последних $k$ шагах).</p>
+          <div class="mt-3">
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="font-medium text-slate-200"><span class="font-mono text-amber-400 font-semibold">β₁</span> — память m</span>
+              <span id="mem-val-beta1" class="font-mono text-amber-300"></span>
+            </div>
+            <input type="range" id="mem-slider-beta1" min="0.00" max="0.99" step="0.01" class="w-full" />
+            <div class="w-full h-28 mt-1.5 rounded-lg bg-slate-950 border border-slate-800/80 overflow-hidden"><canvas id="chart-kernel1" class="w-full h-full"></canvas></div>
+            <p id="mem-text1" class="text-[11px] text-slate-300 mt-1 leading-snug"></p>
+          </div>
+          <div class="mt-3">
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="font-medium text-slate-200"><span class="font-mono text-violet-400 font-semibold">β₂</span> — память v</span>
+              <span id="mem-val-beta2" class="font-mono text-violet-300"></span>
+            </div>
+            <input type="range" id="mem-slider-beta2" min="0" max="0.9999" step="0.0001" class="w-full" />
+            <div class="flex gap-1.5 mt-1">
+              <button data-b2="0.95" class="mem-b2 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10.5px] font-mono text-slate-300 hover:bg-slate-700">0.95 (LLM)</button>
+              <button data-b2="0.99" class="mem-b2 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10.5px] font-mono text-slate-300 hover:bg-slate-700">0.99</button>
+              <button data-b2="0.999" class="mem-b2 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10.5px] font-mono text-slate-300 hover:bg-slate-700">0.999 (статья)</button>
+            </div>
+            <div class="w-full h-28 mt-1.5 rounded-lg bg-slate-950 border border-slate-800/80 overflow-hidden"><canvas id="chart-kernel2" class="w-full h-full"></canvas></div>
+            <p id="mem-text2" class="text-[11px] text-slate-300 mt-1 leading-snug"></p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-slate-800">
+            <div class="text-xs font-semibold text-white">Поправка на старт: $1-\beta^t$</div>
+            <p class="text-[11px] text-slate-400 mt-0.5">Во сколько раз среднее занижено из-за нулевого старта. Ось t логарифмическая: 1 … 10 000 шагов. Пунктир — текущий шаг, точечная — конец симуляции (300).</p>
+            <div class="w-full h-32 mt-1.5 rounded-lg bg-slate-950 border border-slate-800/80 overflow-hidden"><canvas id="chart-corr" class="w-full h-full"></canvas></div>
+            <p id="mem-text3" class="text-[11px] text-slate-300 mt-1 leading-snug"></p>
+          </div>
+        </div>
+
+        <!-- Конструктор: Adam по частям -->
+        <div id="tab-builder" class="tab-pane hidden flex-col pt-3 overflow-y-auto">
+          <p class="text-[11px] text-slate-400 leading-relaxed">Зелёная траектория — Adam, у которого можно выключать части. Красный Adam рядом остаётся полным. Выключите кусок и посмотрите, какой дефект вернётся.</p>
+          <div class="mt-2 flex flex-wrap gap-1.5" id="builder-presets">
+            <button data-preset="adam" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">Adam</button>
+            <button data-preset="nocorr" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">без (3)</button>
+            <button data-preset="rms" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">RMSProp + (3)</button>
+            <button data-preset="sign" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">signSGD</button>
+            <button data-preset="nonorm" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">без нормировки</button>
+            <button data-preset="nosqrt" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">÷v̂ без корня</button>
+            <button data-preset="adagrad" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">≈ AdaGrad</button>
+            <button data-preset="amsgrad" class="bp px-2 py-1 rounded-md text-[11px] font-semibold border">AMSGrad</button>
+          </div>
+          <div class="mt-3 space-y-1.5 text-xs" id="builder-flags">
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" data-flag="mom" class="mt-0.5 accent-lime-400" /><span><b class="text-amber-300">(1) Momentum</b> — усреднять направление (иначе $\beta_1 = 0$, $\hat m = g$)</span></label>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" data-flag="norm" class="mt-0.5 accent-lime-400" /><span><b class="text-violet-300">(2) Нормировка</b> — делить на масштаб градиента (иначе шаг $= \alpha \hat m$)</span></label>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" data-flag="sqrt" class="mt-0.5 accent-lime-400" /><span><b class="text-violet-300">√ в знаменателе</b> — $\sqrt{\hat v}$ (иначе $\hat v$, единицы не сходятся)</span></label>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" data-flag="corr" class="mt-0.5 accent-lime-400" /><span><b class="text-sky-300">(3) Поправка</b> — делить на $1-\beta^t$</span></label>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" data-flag="amsgrad" class="mt-0.5 accent-lime-400" /><span><b class="text-rose-300">AMSGrad</b> — брать максимум $v$ за всю историю: знаменатель не уменьшается (Reddi et al., 2018)</span></label>
+            <label class="flex items-start gap-2 cursor-pointer"><input type="checkbox" data-flag="anneal" class="mt-0.5 accent-lime-400" /><span><b class="text-slate-200">α/√t</b> — убывающий шаг, как в теореме сходимости (§4)</span></label>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <label class="flex items-center gap-2">β₁ <select id="builder-b1" class="flex-1 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 font-mono">
+              <option>0</option><option>0.5</option><option>0.9</option><option>0.99</option></select></label>
+            <label class="flex items-center gap-2">β₂ <select id="builder-b2" class="flex-1 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 font-mono">
+              <option>0</option><option>0.1</option><option>0.9</option><option>0.95</option><option>0.99</option><option>0.999</option><option>0.9999</option></select></label>
+          </div>
+          <div id="builder-formula" class="mt-3 p-2.5 rounded-xl bg-slate-950/90 border border-lime-500/30 overflow-x-auto"></div>
+          <div id="builder-text" class="mt-2 text-[12px] leading-relaxed text-slate-200 space-y-1.5"></div>
+          <div id="builder-stats" class="mt-2 text-[11px] font-mono text-slate-400"></div>
+        </div>
+
+        <!-- Сетка -->
+        <div id="tab-grid" class="tab-pane hidden flex-col pt-3 overflow-y-auto">
+          <p class="text-[11px] text-slate-400 leading-relaxed">Как рис. 4 статьи (§6.4): 300 шагов для каждой пары (α, β₂) на текущем ландшафте, с поправкой и без. Цвет — средний loss последних 30 шагов относительно стартового, log₁₀ (−3 = в 1000 раз ниже). <span class="text-rose-300">✕</span> — вылет за область. Чёрная рамка — текущие параметры. Клик по клетке запускает эти α и β₂.</p>
+          <div class="flex items-center gap-2 mt-2">
+            <span class="text-xs text-slate-300">β₁ =</span>
+            <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700">
+              <button data-gb1="0" class="gb1 px-2.5 py-1 rounded-md text-[11px] font-semibold">0</button>
+              <button data-gb1="0.9" class="gb1 px-2.5 py-1 rounded-md text-[11px] font-semibold">0.9</button>
+            </div>
+            <span id="grid-status" class="text-[10.5px] text-slate-500 ml-auto"></span>
+          </div>
+          <div id="grid-body" class="mt-3 space-y-4"></div>
+          <div class="mt-3 flex items-center gap-2 text-[10.5px] text-slate-400">
+            <span>хуже</span>
+            <div id="grid-legend" class="h-2.5 flex-1 rounded"></div>
+            <span>лучше</span>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <footer class="nc-colophon">Ars optimizandi · Adam · MMXV</footer>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. ДЕТЕРМИНИРОВАННЫЙ ШУМ И ЛАНДШАФТЫ
+     * =========================================================================
+     */
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // Box–Muller: пары независимых N(0, 1), одна последовательность на все оптимизаторы
+    function generateNoiseSequence(maxSteps, seed = 42) {
+      const rand = mulberry32(seed);
+      const seq = [];
+      for (let i = 0; i <= maxSteps + 5; i++) {
+        const u1 = Math.max(1e-7, rand());
+        const u2 = rand();
+        const r = Math.sqrt(-2.0 * Math.log(u1));
+        seq.push({ nx: r * Math.cos(2.0 * Math.PI * u2), ny: r * Math.sin(2.0 * Math.PI * u2) });
+      }
+      return seq;
+    }
+
+    const LANDSCAPES = {
+      rosenbrock: {
+        name: 'Овраг Розенброка',
+        desc: 'Невыпуклая изогнутая долина f(x,y) = 0.05·[(1−x)² + 40(y−x²)²]. Крутые стенки по Y и узкое пологое дно к точке (1, 1). Адаптивный знаменатель √v̂ выравнивает шаг по обеим осям.',
+        bounds: { xMin: -2.0, xMax: 2.0, yMin: -1.0, yMax: 3.0 },
+        defaultStart: { x: -1.4, y: 1.8 },
+        optima: [{ x: 1.0, y: 1.0 }],
+        defaultAlpha: 0.045,
+        defaultEta: 0.02,
+        defaultSparse: 1,
+        zScale: 0.55,
+        zCap: 5.5,
+        fn: (x, y) => {
+          const a = 1 - x;
+          const b = y - x * x;
+          return 0.05 * (a * a + 40 * b * b);
+        },
+        grad: (x, y) => ({
+          gx: 0.05 * (-2 * (1 - x) - 160 * x * (y - x * x)),
+          gy: 0.05 * (80 * (y - x * x)),
+        }),
+        logScaleHeatmap: true,
+      },
+      ravine: {
+        name: 'Эллипс с шумом',
+        desc: 'Анизотропный овраг f(x,y) = 0.15x² + 4.2y²: кривизна по Y в 28 раз больше, чем по X. Градиент g = (0.3x, 8.4y). Плюс шум мини-батча σ.',
+        bounds: { xMin: -3.2, xMax: 3.2, yMin: -2.0, yMax: 2.0 },
+        defaultStart: { x: -2.6, y: 1.4 },
+        optima: [{ x: 0.0, y: 0.0 }],
+        defaultAlpha: 0.08,
+        defaultEta: 0.03,
+        defaultSparse: 1,
+        zScale: 0.35,
+        zCap: 8.5,
+        fn: (x, y) => 0.15 * x * x + 4.2 * y * y,
+        grad: (x, y) => ({ gx: 0.3 * x, gy: 8.4 * y }),
+        logScaleHeatmap: true,
+      },
+      saddle: {
+        name: 'Седловая точка',
+        desc: 'f(x,y) = x² − y² + 0.18(x⁴ + y⁴) + 1.4: седло в (0, 0) и два минимума (0, ±1.67). Вблизи седла градиент по Y почти нулевой.',
+        bounds: { xMin: -2.6, xMax: 2.6, yMin: -2.6, yMax: 2.6 },
+        defaultStart: { x: 1.6, y: 0.06 },
+        optima: [
+          { x: 0.0, y: 1.666 },
+          { x: 0.0, y: -1.666 },
+        ],
+        defaultAlpha: 0.06,
+        defaultEta: 0.05,
+        defaultSparse: 1,
+        zScale: 0.65,
+        zCap: 5.5,
+        fn: (x, y) => x * x - y * y + 0.18 * (x ** 4 + y ** 4) + 1.4,
+        grad: (x, y) => ({ gx: 2 * x + 0.72 * x ** 3, gy: -2 * y + 0.72 * y ** 3 }),
+        logScaleHeatmap: false,
+      },
+      sparse: {
+        name: 'Разреженные градиенты',
+        desc: 'Чаша f(x,y) = 0.5x² + 1.75y², но градиент по Y приходит редко: раз в N шагов (как у эмбеддинга редкого токена). В остальные шаги g_y = 0.',
+        bounds: { xMin: -2.8, xMax: 2.8, yMin: -2.8, yMax: 2.8 },
+        defaultStart: { x: -2.1, y: -1.8 },
+        optima: [{ x: 0.0, y: 0.0 }],
+        defaultAlpha: 0.11,
+        defaultEta: 0.15,
+        defaultSparse: 12,
+        zScale: 0.6,
+        zCap: 6.5,
+        fn: (x, y) => 0.5 * x * x + 1.75 * y * y,
+        grad: (x, y) => ({ gx: x, gy: 3.5 * y }),
+        logScaleHeatmap: false,
+      },
+      lecture: {
+        name: 'Пример из лекции',
+        desc: 'f(x,y) = (x−3)² + y², старт (0, 0). По Y градиент 0 и движения нет, поэтому по X это ровно одномерный пример L03: f(w) = (w−3)², g = 2(w−3), минимум w = 3.',
+        bounds: { xMin: -1.0, xMax: 5.0, yMin: -2.0, yMax: 2.0 },
+        defaultStart: { x: 0.0, y: 0.0 },
+        optima: [{ x: 3.0, y: 0.0 }],
+        defaultAlpha: 0.1,
+        defaultEta: 0.1,
+        defaultSparse: 1,
+        zScale: 0.18,
+        zCap: 16,
+        fn: (x, y) => (x - 3) ** 2 + y * y,
+        grad: (x, y) => ({ gx: 2 * (x - 3), gy: 2 * y }),
+        logScaleHeatmap: false,
+      },
+      reddi: {
+        name: 'Контрпример Reddi',
+        desc: 'Контрпример Reddi, Kale, Kumar (2018): по X градиент равен +3 на шагах 1, 4, 7, … и −1 на остальных; x ограничен отрезком [−1, 1]. В среднем за 3 шага g = (3 − 1 − 1)/3 = +1/3, поэтому лучшая точка x = −1. Показан средний loss f = (x + 1)/3 + y².',
+        bounds: { xMin: -1.2, xMax: 1.2, yMin: -1.0, yMax: 1.0 },
+        box: { xMin: -1, xMax: 1, yMin: -1, yMax: 1 },   // проекция на допустимое множество, как в статье
+        defaultStart: { x: 0.0, y: 0.0 },
+        optima: [{ x: -1.0, y: 0.0 }],
+        defaultAlpha: 0.1,
+        defaultEta: 0.1,
+        defaultSparse: 1,
+        zScale: 2.4,
+        zCap: 2,
+        fn: (x, y) => (x + 1) / 3 + y * y,
+        grad: (x, y) => ({ gx: 1 / 3, gy: 2 * y }),              // средний градиент (для поля стрелок)
+        gradT: (x, y, t) => ({ gx: t % 3 === 1 ? 3 : -1, gy: 2 * y }), // то, что видит оптимизатор
+        logScaleHeatmap: false,
+      },
+    };
+
+    /**
+     * =========================================================================
+     * 2. ОПТИМИЗАТОРЫ (чистые функции: конфиг → история)
+     * =========================================================================
+     * cfg: { L, start, alpha, beta1, beta2, epsilon, eta, betaRms, noiseLevel,
+     *        sparseEvery, gradScale, maxSteps, noiseSeq }
+     *
+     *  sgd    : w ← w − η·g                                   (L03 §6.1–6.2)
+     *  mom    : v ← β₁·v + g;  w ← w − η·v                    (L03 §6.3, сумма, а не среднее)
+     *  rms    : s ← β·s + (1−β)·g²;  w ← w − α·g/(√s + ε)     (L03 §6.4, без поправки)
+     *  nobias : Adam без строки (3)
+     *  adam   : Adam (Kingma & Ba 2015, алгоритм 1)
+     *  custom : «конструктор» — Adam, у которого можно выключать части (cfg.custom):
+     *           mom (β₁ ≠ 0), norm (деление на √v̂), sqrt (√v̂ или v̂), corr (строка 3),
+     *           anneal (α/√t, как в теореме §4), amsgrad (v̂ не убывает); свои b1, b2
+     *  lion   : Lion (Chen et al. 2023): c = 0.9·m + 0.1·g;  w ← w − α·sign(c);  m ← 0.99·m + 0.01·g
+     */
+    const OPTIMIZERS = {
+      adam:   { name: 'Adam',            color: '#A33327', hex: 0xa33327, dashed: false },
+      nobias: { name: 'Без поправки',    color: '#3A6290', hex: 0x3a6290, dashed: true },
+      rms:    { name: 'RMSProp',         color: '#6E3B87', hex: 0x6e3b87, dashed: false },
+      mom:    { name: 'Momentum',        color: '#B8861E', hex: 0xb8861e, dashed: false },
+      sgd:    { name: 'SGD',             color: '#857A6C', hex: 0x857a6c, dashed: false },
+      custom: { name: 'Конструктор',     color: '#4F7A28', hex: 0x4f7a28, dashed: false },
+      lion:   { name: 'Lion',            color: '#B04A7A', hex: 0xb04a7a, dashed: false },
+    };
+    const OPT_ORDER = ['sgd', 'mom', 'rms', 'nobias', 'lion', 'custom', 'adam']; // порядок отрисовки (Adam сверху)
+
+    const CUSTOM_DEFAULT = { mom: true, norm: true, sqrt: true, corr: true, anneal: false, amsgrad: false, b1: 0.9, b2: 0.999 };
+
+    function stochasticGrad(cfg, x, y, t) {
+      const raw = cfg.L.gradT ? cfg.L.gradT(x, y, t) : cfg.L.grad(x, y);
+      const n = cfg.noiseSeq[t];
+      const sparseOn = cfg.sparseEvery <= 1 || t % cfg.sparseEvery === 1;
+      const s = cfg.gradScale;
+      return {
+        gx: s * (raw.gx + n.nx * cfg.noiseLevel),
+        gy: sparseOn ? s * (raw.gy + n.ny * cfg.noiseLevel) : 0.0,
+        sparseOn,
+      };
+    }
+
+    const MARGIN = 0.35;
+    function runOptimizer(kind, cfg, opts = {}) {
+      const { L, start, alpha, beta1, beta2, epsilon, eta, betaRms, maxSteps } = cfg;
+      const b = L.bounds;
+      const f0 = L.fn(start.x, start.y);
+      const points = [{ x: start.x, y: start.y, z: f0 }];
+      const losses = [f0];
+      const tel = [{ t: 0, gx: 0, gy: 0, mx: 0, my: 0, vx: 0, vy: 0, mhatX: 0, mhatY: 0, vhatX: 0, vhatY: 0,
+        dx: 0, dy: 0, stepMax: 0, stepNorm: 0, snrX: 0, snrY: 0, corr1: 0, corr2: 0, sparseOn: false }];
+      let escapedAt = null;
+      let mx = 0, my = 0, vx = 0, vy = 0;
+      let vmaxX = 0, vmaxY = 0; // AMSGrad: максимум v за всё время
+      let x = start.x, y = start.y;
+
+      for (let t = 1; t <= maxSteps; t++) {
+        const { gx, gy, sparseOn } = stochasticGrad(cfg, x, y, t);
+        let dx = 0, dy = 0, mhatX = 0, mhatY = 0, vhatX = 0, vhatY = 0, corr1 = 1, corr2 = 1;
+
+        if (kind === 'sgd') {
+          dx = -eta * gx;
+          dy = -eta * gy;
+        } else if (kind === 'mom') {
+          mx = beta1 * mx + gx;
+          my = beta1 * my + gy;
+          dx = -eta * mx;
+          dy = -eta * my;
+        } else if (kind === 'rms') {
+          vx = betaRms * vx + (1 - betaRms) * gx * gx;
+          vy = betaRms * vy + (1 - betaRms) * gy * gy;
+          vhatX = vx; vhatY = vy;
+          dx = (-alpha * gx) / (Math.sqrt(vx) + epsilon);
+          dy = (-alpha * gy) / (Math.sqrt(vy) + epsilon);
+        } else if (kind === 'lion') {
+          const cx = 0.9 * mx + 0.1 * gx, cy = 0.9 * my + 0.1 * gy;
+          dx = -alpha * Math.sign(cx);
+          dy = -alpha * Math.sign(cy);
+          mx = 0.99 * mx + 0.01 * gx;
+          my = 0.99 * my + 0.01 * gy;
+          mhatX = cx; mhatY = cy;
+        } else if (kind === 'custom') {
+          const c = cfg.custom || CUSTOM_DEFAULT;
+          const b1c = c.mom ? c.b1 : 0;
+          mx = b1c * mx + (1 - b1c) * gx;
+          my = b1c * my + (1 - b1c) * gy;
+          vx = c.b2 * vx + (1 - c.b2) * gx * gx;
+          vy = c.b2 * vy + (1 - c.b2) * gy * gy;
+          corr1 = c.corr ? 1 - Math.pow(b1c, t) : 1;
+          corr2 = c.corr ? 1 - Math.pow(c.b2, t) : 1;
+          vmaxX = Math.max(vmaxX, vx);
+          vmaxY = Math.max(vmaxY, vy);
+          mhatX = mx / corr1; mhatY = my / corr1;
+          vhatX = (c.amsgrad ? vmaxX : vx) / corr2;
+          vhatY = (c.amsgrad ? vmaxY : vy) / corr2;
+          const at = c.anneal ? alpha / Math.sqrt(t) : alpha;
+          const den = (v) => (c.norm ? (c.sqrt ? Math.sqrt(v) : v) + epsilon : 1);
+          dx = (-at * mhatX) / den(vhatX);
+          dy = (-at * mhatY) / den(vhatY);
+        } else {
+          // adam / nobias
+          mx = beta1 * mx + (1 - beta1) * gx;                   // (1)
+          my = beta1 * my + (1 - beta1) * gy;
+          vx = beta2 * vx + (1 - beta2) * gx * gx;              // (2)
+          vy = beta2 * vy + (1 - beta2) * gy * gy;
+          if (kind === 'adam') {
+            corr1 = 1 - Math.pow(beta1, t);                     // (3)
+            corr2 = 1 - Math.pow(beta2, t);
+          }
+          mhatX = mx / corr1; mhatY = my / corr1;
+          vhatX = vx / corr2; vhatY = vy / corr2;
+          dx = (-alpha * mhatX) / (Math.sqrt(vhatX) + epsilon); // (4)
+          dy = (-alpha * mhatY) / (Math.sqrt(vhatY) + epsilon);
+        }
+
+        let nx = x + dx, ny = y + dy;
+        if (L.box) {
+          // проекция на отрезок, как в постановке статьи: это не вылет
+          nx = Math.max(L.box.xMin, Math.min(L.box.xMax, nx));
+          ny = Math.max(L.box.yMin, Math.min(L.box.yMax, ny));
+        }
+        const lo = (v, mn, mx_) => Math.max(mn - MARGIN, Math.min(mx_ + MARGIN, v));
+        const cx = lo(nx, b.xMin, b.xMax), cy = lo(ny, b.yMin, b.yMax);
+        if ((cx !== nx || cy !== ny || !Number.isFinite(nx) || !Number.isFinite(ny)) && escapedAt === null) escapedAt = t;
+        x = Number.isFinite(cx) ? cx : x;
+        y = Number.isFinite(cy) ? cy : y;
+        const z = L.fn(x, y);
+        losses.push(z);
+        if (!opts.lossOnly) {
+          points.push({ x, y, z });
+          tel.push({
+            t, gx, gy, mx, my, vx, vy, mhatX, mhatY, vhatX, vhatY, dx, dy,
+            stepMax: Math.max(Math.abs(dx), Math.abs(dy)),
+            stepNorm: Math.hypot(dx, dy),
+            snrX: Math.abs(mhatX) / (Math.sqrt(vhatX) + 1e-12),
+            snrY: Math.abs(mhatY) / (Math.sqrt(vhatY) + 1e-12),
+            corr1, corr2, sparseOn,
+          });
+        }
+      }
+      return { points, losses, tel, escapedAt };
+    }
+
+    function simulateConfig(cfg) {
+      const out = {};
+      for (const k of OPT_ORDER) out[k] = runOptimizer(k, cfg);
+      return out;
+    }
+
+    /**
+     * =========================================================================
+     * 3. ДЕТЕКТОРЫ СОБЫТИЙ (по готовой истории, для меток на timeline)
+     * =========================================================================
+     */
+    function detectEvents(H, cfg, visible) {
+      const ev = [];
+      const a = cfg.alpha;
+      const push = (t, type, opt, html) => ev.push({ t, type, opt, html });
+      const fmt = (v, d = 2) => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d));
+
+      // Вылет за область
+      for (const k of OPT_ORDER) {
+        if (!visible[k] && k !== 'adam') continue;
+        const e = H[k].escapedAt;
+        if (e !== null) push(e, 'escape', k, `💥 <b>${OPTIMIZERS[k].name}</b> вылетел за область (шаг ${e}): шаг слишком большой для этой поверхности`);
+      }
+
+      // Большой шаг без поправки (первый и максимальный)
+      if (visible.nobias) {
+        const tel = H.nobias.tel;
+        let first = null, best = 0, bestT = 0;
+        for (let t = 1; t < tel.length; t++) {
+          const r = tel[t].stepMax / a;
+          if (r > 2 && first === null) first = t;
+          if (r > best) { best = r; bestT = t; }
+        }
+        if (first !== null) push(first, 'spike', 'nobias', `⚠️ Без поправки шаг = <b>${fmt(tel[first].stepMax / a)}α</b> (шаг ${first}): m и v стартовали с нуля, v занижено сильнее`);
+        if (bestT && bestT !== first && best > 2) push(bestT, 'spike', 'nobias', `⚠️ Максимальный шаг без поправки: <b>${fmt(best)}α</b> (шаг ${bestT})`);
+      }
+
+      // Adam выше α (бывает при редком градиенте) — первый раз
+      {
+        const tel = H.adam.tel;
+        for (let t = 2; t < tel.length; t++) {
+          if (tel[t].stepMax > 1.15 * a) {
+            push(t, 'spike', 'adam', `↗ Шаг Adam = <b>${fmt(tel[t].stepMax / a)}α</b> (шаг ${t}): больше α. Потолок по статье α(1−β₁)/√(1−β₂)`);
+            break;
+          }
+        }
+      }
+
+      // Смена знака m̂ у Adam (после серии ≥ 5 шагов одного знака), максимум 2 на ось
+      for (const ax of ['X', 'Y']) {
+        const tel = H.adam.tel;
+        let run = 0, prev = 0, count = 0;
+        for (let t = 1; t < tel.length && count < 2; t++) {
+          const s = Math.sign(tel[t]['mhat' + ax]);
+          if (s === 0) continue;
+          if (prev !== 0 && s !== prev && run >= 5) {
+            push(t, 'flip', 'adam', `↩ m̂<sub>${ax.toLowerCase()}</sub> сменил знак (шаг ${t}): инерция развернулась, точка проскочила дно по ${ax}`);
+            count++;
+            run = 0;
+          }
+          run = s === prev ? run + 1 : 1;
+          prev = s;
+        }
+      }
+
+      // Автозатухание: SNR оси < 0.25 десять шагов подряд
+      for (const ax of ['X', 'Y']) {
+        const tel = H.adam.tel;
+        let run = 0;
+        for (let t = 5; t < tel.length; t++) {
+          // ось без градиента (v̂ = 0) не считаем: там SNR = 0 тривиально
+          run = tel[t]['vhat' + ax] > 1e-24 && tel[t]['snr' + ax] < 0.25 ? run + 1 : 0;
+          if (run === 10) {
+            push(t, 'snr', 'adam', `🎯 SNR<sub>${ax.toLowerCase()}</sub> < 0.25 уже 10 шагов (шаг ${t}): знак g<sub>${ax.toLowerCase()}</sub> скачет (шум или колебания у дна), m̂ ≈ 0, шаг по ${ax} сжимается сам`);
+            break;
+          }
+        }
+      }
+
+      // Сходимость: прошли 99% пути по loss
+      const fMin = Math.min(...cfg.L.optima.map((o) => cfg.L.fn(o.x, o.y)));
+      for (const k of OPT_ORDER) {
+        if (!visible[k] && k !== 'adam') continue;
+        const ls = H[k].losses;
+        const thr = fMin + 0.01 * (ls[0] - fMin);
+        for (let t = 1; t < ls.length; t++) {
+          if (ls[t] <= thr) {
+            push(t, 'done', k, `🏁 <b>${OPTIMIZERS[k].name}</b> прошёл 99% пути по loss на шаге ${t}`);
+            break;
+          }
+        }
+      }
+
+      // Редкий градиент по Y: первые два прихода
+      if (cfg.sparseEvery > 1) {
+        const tel = H.adam.tel;
+        let n = 0;
+        for (let t = 2; t < tel.length && n < 2; t++) {
+          if (tel[t].sparseOn) {
+            push(t, 'sparse', 'adam', `📬 Градиент по Y пришёл (шаг ${t}), до этого ${cfg.sparseEvery - 1} шагов g<sub>y</sub> = 0`);
+            n++;
+          }
+        }
+      }
+
+      ev.sort((p, q) => p.t - q.t);
+      return ev;
+    }
+
+    /**
+     * =========================================================================
+     * 4. СЕТКА ГИПЕРПАРАМЕТРОВ (как рис. 4 статьи, §6.4)
+     * =========================================================================
+     */
+    const GRID_ALPHAS = Array.from({ length: 10 }, (_, i) => Math.pow(10, -3 + i / 3)); // 1e-3 … 1
+    const GRID_BETA2 = [0.9, 0.99, 0.999, 0.9999];
+    const GRID_BETA1 = [0, 0.9];
+
+    function computeGrid(baseCfg) {
+      const tail = 30;
+      const res = {};
+      for (const b1 of GRID_BETA1) {
+        for (const kind of ['adam', 'nobias']) {
+          const rows = [];
+          for (const b2 of GRID_BETA2) {
+            const row = [];
+            for (const a of GRID_ALPHAS) {
+              const r = runOptimizer(kind, { ...baseCfg, alpha: a, beta1: b1, beta2: b2 }, { lossOnly: true });
+              const ls = r.losses;
+              let s = 0;
+              for (let i = ls.length - tail; i < ls.length; i++) s += ls[i];
+              row.push({ score: s / tail, f0: ls[0], escaped: r.escapedAt !== null });
+            }
+            rows.push(row);
+          }
+          res[`${b1}_${kind}`] = rows;
+        }
+      }
+      return res;
+    }
+
+    /**
+     * Самопроверка: пример из L03 §6.5 и инвариантность к масштабу.
+     * Запуск в консоли: selfTest()
+     */
+    function selfTest() {
+      const L1 = {
+        bounds: { xMin: -10, xMax: 10, yMin: -10, yMax: 10 }, optima: [{ x: 3, y: 0 }],
+        fn: (x) => (x - 3) ** 2, grad: (x) => ({ gx: 2 * (x - 3), gy: 0 }),
+      };
+      const base = { L: L1, start: { x: 0, y: 0 }, alpha: 0.1, beta1: 0.9, beta2: 0.999, epsilon: 1e-8,
+        eta: 0.1, betaRms: 0.9, noiseLevel: 0, sparseEvery: 1, gradScale: 1, maxSteps: 3,
+        noiseSeq: generateNoiseSequence(3, 1) };
+      const r1 = runOptimizer('adam', base).points.map((p) => +p.x.toFixed(5));
+      const r100 = runOptimizer('adam', { ...base, gradScale: 100 }).points.map((p) => +p.x.toFixed(5));
+      const mom = runOptimizer('mom', base).points.map((p) => +p.x.toFixed(3));
+      const rms = runOptimizer('rms', base).points.map((p) => +p.x.toFixed(3));
+      const checks = [
+        ['Adam: 0 → 0.1 → 0.19990 → 0.29962 (L03 §6.5)', JSON.stringify(r1) === JSON.stringify([0, 0.1, 0.1999, 0.29962])],
+        ['Adam: loss ×100 — та же траектория', JSON.stringify(r1) === JSON.stringify(r100)],
+        ['Momentum: 0.6, 1.62, 2.814 (L03 §6.3)', JSON.stringify(mom) === JSON.stringify([0, 0.6, 1.62, 2.814])],
+        ['RMSProp: 0.316, 0.533, 0.708 (L03 §6.4)', JSON.stringify(rms) === JSON.stringify([0, 0.316, 0.533, 0.708])],
+      ];
+      for (const [name, ok] of checks) console.log(`${ok ? '✅' : '❌'} ${name}`);
+      console.log({ adam: r1, adamX100: r100, mom, rms });
+      return checks.every((c) => c[1]);
+    }
+
+    /**
+     * =========================================================================
+     * 5. СЦЕНАРИЙ: ГЛАВЫ И РЕПЛИКИ
+     * =========================================================================
+     * Глава: { title, setup, beats }.
+     *   setup — сцена: ландшафт и параметры (остальное берётся из умолчаний ландшафта),
+     *           show — какие траектории видны, view/camera/tab — вид.
+     * Реплика: { t, text, hl?, show?, pause?, actions? }.
+     *   t     — с какого шага реплика активна (до следующей реплики);
+     *   text  — строка или функция c => строка; c — числа на шаге t этой реплики:
+     *           c.A — телеметрия Adam, c.at('rms') — телеметрия другого оптимизатора,
+     *           c.pt(k) — точка, c.n(x) — формат числа, c.ra(x) — «в единицах α»;
+     *   формулы — $...$ (KaTeX); String.raw (T) нужен, чтобы \beta не терялся;
+     *   hl    — id блоков, которые подсвечиваются;
+     *   show  — что включить/выключить с этого шага;
+     *   actions — кнопки под репликой: { label, apply: (state) => {...} }.
+     */
+    const T = String.raw;
+
+    const STORY = [
+      // ---------------------------------------------------------------- 0
+      {
+        title: 'Как читать экран',
+        setup: { landscape: 'rosenbrock', noiseLevel: 0.12, show: { adam: true }, view: '3d', camera: 'iso' },
+        beats: [
+          { t: 0, hl: ['viewport'], text: T`Это лаборатория оптимизатора <b>Adam</b> (Adaptive Moment Estimation, Kingma &amp; Ba, 2015). Поверхность — функция потерь (loss) $f(x, y)$ двух параметров: высота и цвет показывают значение loss. Чёрная точка — старт $\theta_0 = (-1.4,\ 1.8)$, золотая звезда — минимум $(1, 1)$. Двигайте ползунок timeline: рассказ идёт вместе с ним.` },
+          { t: 1, hl: ['badges'], text: (c) => T`Шаг 1. Красная линия — путь Adam, шар на конце — текущая точка $\theta_t$. Бейджи слева сверху: номер шага, координаты, loss. Тонкая линия на «полу» — тень пути. Первый шаг сдвинул точку на ${c.n(c.A.stepMax)}: это ровно $\alpha = ${c.n(c.S.alpha)}$, почему — в главе 5.` },
+          { t: 10, hl: ['chart-loss-card'], text: T`<b>График 1</b> — loss по шагам. Шкала логарифмическая: деление вниз означает loss в 10 раз меньше. Вертикальный пунктир — текущий шаг, он есть на всех трёх графиках.` },
+          { t: 40, hl: ['chart-bias-card'], text: (c) => T`<b>График 2</b> — поправка на старт. $v_t$ (среднее $g^2$) стартует с нуля и поэтому занижено: синий пунктир. Красная — исправленная оценка $\hat v_t$. Серая — множитель $1-\beta_2^t$; сейчас $1 - 0.999^{40} = ${c.n(c.A.corr2, 4)}$, то есть $v$ занижено в ${c.n(1 / c.A.corr2, 1)} раз.` },
+          { t: 80, hl: ['chart-step-card'], text: (c) => T`<b>График 3</b> — длина шага $\max_i|\Delta\theta_i|$ (красная) против $\alpha$ (серый пунктир). Сейчас шаг ${c.n(c.A.stepMax, 4)} = ${c.ra(c.A.stepMax)}. Золотая и терракотовая линии — SNR по осям, о нём глава 7.` },
+          { t: 150, hl: ['right-tabs'], text: T`Табы справа: <b>Формулы</b> — строки (1)–(4) Adam с подставленными числами текущего шага; <b>Параметры</b> — ползунки; <b>Сетка</b> — перебор $\alpha \times \beta_2$, ответ на вопрос «откуда дефолты» (глава 9).` },
+          { t: 200, hl: ['timeline-row'], text: T`Штрихи над ползунком — реплики этой главы, точки под ним — события, найденные в данных: смена знака $\hat m$, вылет за область, сходимость. Клик перематывает. Следующая глава: зачем Adam вообще понадобился.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 1
+      {
+        title: 'Овраг: почему одного η мало',
+        setup: { landscape: 'ravine', noiseLevel: 0, eta: 0.22, show: { sgd: true, adam: false }, view: '2d' },
+        beats: [
+          { t: 0, text: T`Овраг $f = 0.15x^2 + 4.2y^2$, градиент $g = (0.3x,\ 8.4y)$: по Y склон в 28 раз круче. На старте $(-2.6,\ 1.4)$ градиент $g = (-0.78,\ 11.76)$. SGD (stochastic gradient descent) делает шаг $\Delta\theta = -\eta\, g$ с одним $\eta = 0.22$ на обе оси.` },
+          { t: 1, text: (c) => T`Шаг 1. По Y: $-0.22 \cdot 11.76 = -2.59$, точка перелетела дно ($y$: 1.4 → ${c.n(c.pt('sgd').y)}). По X: $0.22 \cdot 0.78 = 0.17$. Один и тот же $\eta$ велик для крутой оси и мал для пологой.` },
+          { t: 3, text: T`Зигзаг поперёк оврага: $y$ = 1.4 → −1.19 → 1.01 → −0.85. Каждый шаг умножает отклонение по Y на $1 - 0.22 \cdot 8.4 = -0.85$: знак меняется, амплитуда убывает медленно.`, pause: true },
+          {
+            t: 10,
+            text: T`Взять $\eta$ больше нельзя: при $\eta > 2/8.4 = 0.238$ множитель по Y меньше −1, колебания растут. По X за шаг проходим лишь $0.22 \cdot 0.3 = 6.6\%$ оставшегося пути. Крутая ось ограничивает $\eta$, пологая из-за этого ползёт. Проверьте:`,
+            actions: [
+              { label: 'η = 0.25 (разлёт)', apply: (s) => { s.eta = 0.25; } },
+              { label: 'η = 0.22', apply: (s) => { s.eta = 0.22; } },
+            ],
+          },
+          { t: 19, show: { adam: true }, text: T`На шаге 19 SGD прошёл 99% пути по loss: здесь кривизны различаются «всего» в 28 раз. В нейросетях — в тысячи (L03 §6.3), и одного $\eta$ на все оси не хватает. Для сравнения включён Adam (красный): шаг ≈ $\alpha$ по каждой оси, без зигзага. Нужны две вещи: сгладить направление (глава 2) и дать каждой оси свой масштаб (глава 3).` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 2
+      {
+        title: 'Momentum: куда шагать',
+        setup: { landscape: 'ravine', noiseLevel: 0, eta: 0.015, show: { sgd: true, mom: true, adam: false }, view: '2d' },
+        beats: [
+          { t: 0, text: T`Уменьшим $\eta$ до 0.015, чтобы SGD не скакал. Цена: он ползёт ещё медленнее. Золотая линия — Momentum (heavy ball, Поляк, 1964): $v_t = \beta v_{t-1} + g_t,\ \ \theta \leftarrow \theta - \eta v_t$, где $\beta = \beta_1 = 0.9$.` },
+          { t: 1, text: T`Шаг 1 у обоих одинаковый: $v_1 = g_1$. Разница появляется со второго шага.` },
+          { t: 3, text: (c) => T`Momentum копит скорость: $v_t = g_t + 0.9\,g_{t-1} + 0.81\,g_{t-2} + \dots$ Пока градиент указывает в одну сторону, слагаемые складываются, и шаг растёт до $\eta/(1-\beta) = 0.15$, в 10 раз больше $\eta$. Сейчас шаг Momentum ${c.n(c.at('mom').stepMax)}, у SGD ${c.n(c.at('sgd').stepMax)}.` },
+          { t: 5, text: (c) => T`Цена инерции — перелёты: по Y Momentum проскочил дно, $y = ${c.n(c.pt('mom').y)}$. Поперёк оврага знак $g$ чередуется, и в сумме $v$ такие слагаемые частично сокращаются. Колебания гасятся, но не сразу.`, pause: true },
+          { t: 30, text: (c) => T`Шаг 30: Momentum прошёл 99% пути. SGD с тем же $\eta$ сейчас в $x = ${c.n(c.pt('sgd').x)}$, ему понадобится 266 шагов. Momentum решает вопрос «куда»: усреднённое направление. Строка (1) Adam — то же самое, только <i>среднее</i>, а не сумма: $m_t = \beta_1 m_{t-1} + (1-\beta_1) g_t$. Веса $(1-\beta_1)\beta_1^k$ в сумме дают 1, поэтому множителя ×10 нет.` },
+          { t: 266, text: T`SGD дополз: 99% пути на шаге 266. Но у Momentum длина шага всё ещё общая для всех осей, и $\eta$ приходится выбирать под самую крутую.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 3
+      {
+        title: 'RMSProp: какой длины шаг',
+        setup: { landscape: 'ravine', noiseLevel: 0, eta: 0.015, betaRms: 0.9, show: { sgd: true, rms: true, adam: false }, view: '2d' },
+        beats: [
+          { t: 0, text: T`RMSProp (Tieleman &amp; Hinton, 2012 — слайд курса на Coursera, а не статья) даёт каждой оси свой масштаб: $s_t = \beta s_{t-1} + (1-\beta) g_t^2$, шаг $-\alpha\, g_t / (\sqrt{s_t} + \varepsilon)$. $\sqrt{s_t}$ — типичный размер градиента этой оси (root mean square). $\beta = 0.9$, $\alpha = 0.08$.` },
+          { t: 1, text: (c) => T`Шаг 1: $s_1 = 0.1\,g_1^2$, $\sqrt{s_1} = 0.316\,|g_1|$, шаг $= \alpha / 0.316 = 3.16\alpha = ${c.n(c.at('rms').stepMax)}$. Нулевой старт $s$ завышает первые шаги. Запомним: это исправит поправка в главе 5.` },
+          { t: 10, text: (c) => T`Шаг по обеим осям одного порядка, хотя $g_x$ в 28 раз меньше $g_y$: деление на $\sqrt{s}$ убирает масштаб. Сейчас $g = (${c.n(c.at('rms').gx)},\ ${c.n(c.at('rms').gy)})$, а шаг $= (${c.n(c.at('rms').dx)},\ ${c.n(c.at('rms').dy)})$. Путь идёт почти прямо к минимуму, без зигзага.` },
+          { t: 21, text: T`99% пути на шаге 21 (SGD с тем же стартом — 266). RMSProp решает вопрос «какой длины шаг».`, pause: true },
+          { t: 150, text: (c) => T`У дна видна обратная сторона: $g/\sqrt{s} \approx \pm 1$ даже при крошечном $g$. RMSProp не успокаивается и скачет с шагом порядка $\alpha$: сейчас ${c.ra(c.at('rms').stepMax)}. В числителе свежий $g$, направление не усредняется. Это исправит $m$ в числителе Adam (глава 7).` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 4
+      {
+        title: 'Склейка без поправки',
+        setup: { landscape: 'sparse', noiseLevel: 0, sparseEvery: 12, beta2: 0.999, betaRms: 0.9, show: { rms: true, nobias: true, adam: false }, view: '2d' },
+        beats: [
+          { t: 0, text: T`Склеим строку (1) (Momentum) и строку (2) (RMSProp): получится Adam без строки (3), $\Delta\theta = -\alpha\, m_t / (\sqrt{v_t} + \varepsilon)$ — синий пунктир. Ландшафт: по Y градиент приходит раз в 12 шагов (как у эмбеддинга редкого токена), в остальные шаги $g_y = 0$.` },
+          { t: 1, hl: ['chart-step-card'], text: (c) => T`Шаг 1: $m_1 = 0.1\,g$, $v_1 = 0.001\,g^2$, $\sqrt{v_1} = 0.0316\,|g|$. Отношение $0.1/0.0316 = 3.16$, шаг $= 3.16\alpha = ${c.n(c.at('nobias').stepMax)}$. $m$ занижено в 10 раз, $v$ — в 1000, $\sqrt v$ — в 31.6, поэтому шаг завышен в 3.16 раза.` },
+          { t: 4, text: (c) => T`Шаг 4: без поправки шаг ${c.ra(c.at('nobias').stepMax)} — максимум. $m$ уже набрал ${c.n(1 - 0.9 ** 4, 2)} своей «полной» величины ($1-0.9^4$), а $v$ — лишь ${c.n(1 - 0.999 ** 4, 4)} ($1-0.999^4$).`, pause: true },
+          { t: 13, text: (c) => T`Шаг 13: пришёл градиент по Y. Фиолетовая RMSProp ($\beta = 0.9$) за 11 пустых шагов «забыла» масштаб: $s_y$ упало в $0.9^{11} = 0.31$ раза, и шаг по Y = ${c.ra(Math.abs(c.at('rms').dy))}. Короткая память плохо работает с редкими градиентами, поэтому $\beta_2$ берут близко к 1.` },
+          {
+            t: 25,
+            text: T`Но чем ближе $\beta_2$ к 1, тем хуже нулевой старт: при $\beta_2 = 0.9999$ первый шаг без поправки $0.1/\sqrt{0.0001} = 10\alpha$, и траектория вылетает за область на шаге 6. Попробуйте:`,
+            actions: [
+              { label: 'β₂ = 0.9999', apply: (s) => { s.beta2 = 0.9999; } },
+              { label: 'β₂ = 0.999', apply: (s) => { s.beta2 = 0.999; } },
+            ],
+          },
+          { t: 60, text: T`Противоречие: для редких градиентов нужна длинная память $v$, а длинная память делает нулевой старт опасным. Его и закрывает строка (3). Следующая глава.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 5
+      {
+        title: 'Поправка на старт',
+        setup: { landscape: 'sparse', noiseLevel: 0, sparseEvery: 12, beta2: 0.999, betaRms: 0.9, show: { nobias: true, adam: true }, view: '2d' },
+        beats: [
+          { t: 0, hl: ['chart-bias-card'], text: T`Раскроем рекурсию (2): $v_t = (1-\beta_2)\sum_{i=1}^{t} \beta_2^{\,t-i} g_i^2$. Если $E[g^2]$ не меняется: $E[v_t] = E[g^2]\,(1-\beta_2)(1 + \beta_2 + \dots + \beta_2^{t-1}) = E[g^2]\,(1-\beta_2^t)$ — сумма геометрической прогрессии. Значит, $v_t$ занижено ровно в $(1-\beta_2^t)$ раз, и деление это исправляет: $\hat v_t = v_t/(1-\beta_2^t)$. Для $m$ так же: $\hat m_t = m_t/(1-\beta_1^t)$.` },
+          { t: 1, text: (c) => T`Шаг 1: $\hat m_1 = 0.1g/0.1 = g$, $\hat v_1 = 0.001g^2/0.001 = g^2$, шаг $= \alpha\, g/|g| = \alpha = ${c.n(c.A.stepMax)}$. Ровно $\alpha$, как в таблице L03 §6.5. Без поправки (синяя) — 3.16α.`, pause: true },
+          { t: 13, text: (c) => T`Шаг 13, градиент по Y пришёл снова: шаг Adam по Y = ${c.ra(Math.abs(c.A.dy))}, меньше $\alpha$ (у RMSProp с $\beta=0.9$ здесь было 2.6α). $\hat v_y$ помнит масштаб прошлого градиента: при $\beta_2 = 0.999$ память ≈ 1000 шагов.` },
+          { t: 20, hl: ['chart-bias-card'], text: T`Поправка для $m$ уходит быстро: $1-0.9^{20} = 0.88$. Для $v$ — медленно: $1-0.999^{20} = 0.0198$, без поправки $v$ было бы занижено в 50 раз. На графике 2 это разрыв между синей и красной линиями.` },
+          { t: 100, text: (c) => T`Шаг 100: $1-\beta_2^{100} = ${c.n(c.A.corr2, 4)}$, без поправки $v$ занижено в ${c.n(1 / c.A.corr2, 1)} раза.` },
+          { t: 300, text: (c) => T`Даже на шаге 300: $1-\beta_2^{300} = ${c.n(c.A.corr2, 3)}$, поправка всё ещё увеличивает $v$ в ${c.n(1 / c.A.corr2, 1)} раза. При $\beta_2 = 0.999$ она работает несколько тысяч шагов: $1-0.999^{1000} = 0.63$, $1-0.999^{3000} = 0.95$. Без неё длинная память $\beta_2$ была бы непригодна.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 6
+      {
+        title: 'Шаг ≈ α и масштаб loss',
+        setup: { landscape: 'rosenbrock', noiseLevel: 0.12, show: { adam: true, mom: true, sgd: true }, view: '3d', camera: 'iso' },
+        beats: [
+          { t: 0, text: T`Розенброк: узкая изогнутая долина. Шаг Adam $= \alpha \cdot \hat m / \sqrt{\hat v}$. При стабильном градиенте $\hat m/\sqrt{\hat v} \approx g/|g| = \pm 1$, и шаг ≈ $\alpha$ по каждой оси. Серая (SGD) и золотая (Momentum) шагают на $\eta\, g$: их шаг зависит от величины градиента.` },
+          { t: 1, hl: ['chart-step-card'], text: (c) => T`Шаг 1: Adam сдвинулся на ${c.n(c.A.stepMax, 4)} = ${c.ra(c.A.stepMax)} по самой быстрой оси. SGD — на ${c.n(c.at('sgd').stepMax, 4)}: это $\eta |g|$, и при другом масштабе loss это число было бы другим.` },
+          {
+            t: 40,
+            text: T`Масштаб-инвариантность (статья §2.1). Умножим loss на 100: $g \to 100g$, $\hat m \to 100\hat m$, $\sqrt{\hat v} \to 100\sqrt{\hat v}$, сотня сокращается. Нажмите ×100: Adam не изменится ни на пиксель, SGD и Momentum вылетят на первом шаге.`,
+            actions: [
+              { label: 'loss ×100', apply: (s) => { s.gradScale = 100; } },
+              { label: 'loss ×1', apply: (s) => { s.gradScale = 1; } },
+            ],
+          },
+          { t: 80, text: T`Отсюда смысл $\alpha$: «примерный размер шага в единицах параметра». Его прикидывают из геометрии: до минимума около 3 единиц, шагов 300, значит $\alpha$ порядка 0.01–0.05. Поэтому здесь $\alpha = 0.045$, а не 0.001 из статьи: у нейросети веса порядка 0.01–1, а шагов тысячи.` },
+          { t: 150, hl: ['chart-step-card'], text: T`«≈ α» — не строгая граница. Статья (§2.1): $|\Delta_t| \le \alpha(1-\beta_1)/\sqrt{1-\beta_2}$, если $(1-\beta_1) > \sqrt{1-\beta_2}$, иначе $\le \alpha$. При 0.9/0.999 потолок $0.1/0.0316 = 3.16\alpha$ — худший случай: градиент был 0 всё время, кроме текущего шага. Чёрная линия на графике 3.` },
+          {
+            t: 250,
+            text: T`Граница инвариантности — $\varepsilon$. Знаменатель $\sqrt{\hat v} + \varepsilon$ ведёт себя как $|g|$, пока $|g| \gg \varepsilon$. Нажмите «loss ×10⁻⁹»: градиенты станут $\sim 10^{-9}$–$10^{-11}$, $\varepsilon = 10^{-8}$ перевесит $\sqrt{\hat v}$, и средний шаг Adam упадёт с 0.28α до 0.013α — траектория почти встанет. В больших моделях градиенты отдельных весов бывают $\sim 10^{-9}$ (L03 §6.5: шаг ≈ 0.09α). Поэтому $\varepsilon$ — тоже гиперпараметр, и его двигают в обе стороны: меньше — чтобы не глушить крошечные градиенты, больше — чтобы шаг не взрывался, когда $\sqrt{\hat v} \approx 0$ (GPT-3: $10^{-8}$, Llama 2: $10^{-5}$).`,
+            actions: [
+              { label: 'loss ×10⁻⁹', apply: (s) => { s.gradScale = 1e-9; } },
+              { label: 'loss ×1', apply: (s) => { s.gradScale = 1; } },
+            ],
+          },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 7
+      {
+        title: 'SNR и автозатухание',
+        setup: { landscape: 'ravine', noiseLevel: 0.95, show: { adam: true, rms: true }, betaRms: 0.9, view: '2d' },
+        beats: [
+          { t: 0, text: T`Тот же овраг, но с сильным шумом мини-батча $\sigma = 0.95$. Что происходит у дна, где истинный градиент ≈ 0, а шум остаётся?` },
+          { t: 20, hl: ['chart-step-card'], text: (c) => T`Статья называет $\hat m/\sqrt{\hat v}$ отношением сигнал/шум (SNR, signal-to-noise ratio). Причина: $E[g^2] = (E[g])^2 + \mathrm{Var}[g]$. $\hat m$ оценивает $E[g]$ — сигнал, $\sqrt{\hat v}$ оценивает $\sqrt{E[g]^2 + \mathrm{Var}[g]}$. Сейчас SNR = (${c.n(c.A.snrX)}, ${c.n(c.A.snrY)}).` },
+          { t: 38, text: (c) => T`SNR по Y меньше 0.25: по Y мы на дне. $\hat m_y$ — среднее чисел разного знака, оно близко к 0, а $\sqrt{\hat v_y}$ — нет. Шаг по Y сжимается сам: $|\Delta y| = ${c.n(Math.abs(c.A.dy), 4)}$ = ${c.ra(Math.abs(c.A.dy))}.`, pause: true },
+          { t: 100, text: T`Сравните с RMSProp (фиолетовая): в числителе свежий $g$, а не среднее, поэтому её шаг всегда порядка $\alpha$. Средний шаг на шагах 100–300: Adam ≈ 0.26α, RMSProp ≈ 1.1α. Adam сам «остывает» у минимума — статья называет это automatic annealing, — без расписания learning rate.` },
+          { t: 300, text: T`Вывод: $m$ в числителе (строка 1) делает две работы. Сглаживает направление (глава 2) и уменьшает шаг там, где сигнал противоречив.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 8
+      {
+        title: 'Седловая точка',
+        setup: { landscape: 'saddle', noiseLevel: 0.05, eta: 0.05, show: { adam: true, sgd: true }, view: '3d', camera: 'iso' },
+        beats: [
+          { t: 0, text: T`Седло: по X — дно, по Y — гребень. Старт $(1.6,\ 0.06)$ почти на гребне: $g_y = -2y + 0.72y^3 \approx -0.12$, крошечный. SGD сдвигается по Y на $\eta \cdot 0.12 = 0.006$ за шаг.` },
+          { t: 5, text: (c) => T`Шаг 5: Adam $y = ${c.n(c.pt('adam').y)}$, SGD $y = ${c.n(c.pt('sgd').y)}$. Adam делит на $\sqrt{\hat v_y} \approx |g_y|$: малый, но стабильный градиент даёт шаг ≈ $\alpha = 0.06$ по Y — в 10 раз больше, чем у SGD.`, pause: true },
+          { t: 20, text: (c) => T`Шаг 20: Adam уже на склоне к минимуму $(0,\ 1.67)$, $y = ${c.n(c.pt('adam').y)}$. SGD только начинает: $y = ${c.n(c.pt('sgd').y)}$.` },
+          { t: 42, text: T`Adam прошёл 99% пути на шаге 38, SGD — на 42: здесь разница небольшая, потому что SGD быстро спускается по X. В многомерных сетях областей с малым градиентом по части направлений много, и нормализация не даёт на них застревать.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 9
+      {
+        title: 'Откуда 0.9, 0.999, 10⁻⁸ и 10⁻³',
+        setup: { landscape: 'sparse', noiseLevel: 0, sparseEvery: 12, show: { adam: true, nobias: true }, view: '2d', tab: 'grid' },
+        beats: [
+          { t: 0, text: T`Сначала структура. Её не подбирали: каждая строка закрывает дефект предшественника. SGD (1951) → Momentum (1964): направление. → AdaGrad (2011): свой шаг на ось, но $\sum g^2$ растёт, и шаг умирает. → RMSProp (2012): сумму заменили средним, но нулевой старт. → Adam (2014): + Momentum + поправка (3).` },
+          { t: 5, text: T`Теперь числа. $\beta_1 = 0.9$ — традиция momentum. Память $1/(1-\beta_1) = 10$ шагов; веса прошлых градиентов 0.1, 0.09, 0.081, …; половина веса — в последних $\ln 2/0.1 \approx 7$ шагах. Этого хватает, чтобы гасить шум, и не мешает реагировать на поворот.` },
+          { t: 15, text: T`$\beta_2 = 0.999$: память ~1000 шагов. Она нужна, чтобы $\sqrt{\hat v}$ была устойчивой оценкой масштаба, даже когда градиент приходит редко (глава 4: при $\beta = 0.9$ шаги 2–3α). Длинная память пригодна только благодаря поправке (3).` },
+          { t: 30, hl: ['right-tabs'], text: T`Сетка справа повторяет эксперимент статьи (§6.4, рис. 4): там на VAE перебирали $\beta_1 \in \{0, 0.9\}$, $\beta_2 \in \{0.99, 0.999, 0.9999\}$, $\log_{10}\alpha \in \{-5, \dots, -1\}$. Здесь 160 прогонов по 300 шагов на текущем ландшафте. Ярче — ниже loss, ✕ — вылет.`, pause: true },
+          { t: 60, hl: ['right-tabs'], text: T`Что видно. С поправкой хорошая область широкая: $\alpha$ примерно от 0.05 до 0.5 почти при любом $\beta_2$. Без поправки при $\beta_2 \ge 0.999$ и больших $\alpha$ появляются ✕ (с поправкой ✕ только на краю, при $\alpha = 1$). При маленьких $\alpha$ без поправки бывает даже лучше: первые шаги в 3–10 раз больше, как будто $\alpha$ больше. Поправка не ускоряет, она делает $\alpha$ честным.` },
+          { t: 100, text: T`$\alpha = 0.001$. В статье — «good default settings for the tested machine learning problems»: MNIST, IMDB, CIFAR-10, VAE. Это не константа природы. $\alpha$ — шаг в единицах параметра, его выбирают из масштаба весов и числа шагов. Здесь та же логика даёт 0.1.` },
+          { t: 150, text: T`$\varepsilon = 10^{-8}$ — просто защита от деления на 0. Не влияет, пока $|g| \gg \varepsilon$ (глава 6: при градиентах $\sim 10^{-9}$ уже мешает). Его подбирают в обе стороны: меньше — для крошечных градиентов, больше — для устойчивости, когда $\sqrt{\hat v} \approx 0$ (Llama 2 брала $10^{-5}$). В LLM часто $\beta_2 = 0.95$ (память 20 шагов, таб «Память β»): $v$ быстрее реагирует на резкий рост градиента, меньше всплесков loss. Это эвристика практиков, а не теорема.` },
+          { t: 200, text: T`Честная оговорка. Теорема сходимости в статье (§4) требует убывающих $\alpha_t = \alpha/\sqrt t$ и $\beta_{1,t}$, а на практике берут константы. В 2018 году нашли ошибку в доказательстве и пример, где Adam не сходится (AMSGrad, Reddi et al.). Adam работает не потому, что доказан: каждая строка решает реальную проблему, а дефолты лежат в широкой хорошей области. Кликните по клетке сетки — запустятся её параметры.` },
+        ],
+      },
+      // ---------------------------------------------------------------- 10
+      {
+        title: 'Пример из лекции: f(w) = (w − 3)²',
+        setup: { landscape: 'lecture', noiseLevel: 0, alpha: 0.1, eta: 0.1, betaRms: 0.9, show: { sgd: true, mom: true, rms: true, adam: true }, view: '2d' },
+        beats: [
+          {
+            t: 0,
+            text: T`Те же числа, что в таблицах L03, на одном экране. $f(w) = (w-3)^2$, старт $w = 0$, градиент $g = 2(w-3) = -6$. Параметры как в лекции: GD и Momentum — $\eta = 0.1$ (Momentum $\beta = 0.9$), RMSProp — $\alpha = 0.1$, $\beta = 0.9$, Adam — $\alpha = 0.1$, $\beta_1 = 0.9$, $\beta_2 = 0.999$. Ландшафт двумерный, но по Y градиент 0, поэтому движение идёт только по X = $w$. Таб «Формулы» (ось X) повторяет таблицу §6.5 строка в строку.`,
+            actions: [{ label: 'Открыть «Формулы»', apply: () => { setTab('formulas'); state.formulaAxis = 'X'; } }],
+          },
+          { t: 1, text: (c) => T`Шаг 1. GD: $0 - 0.1\cdot(-6) = 0.6$. Momentum: $v_1 = g_1$, тоже 0.6. RMSProp: $s_1 = 0.1\cdot 36 = 3.6$, шаг $0.1\cdot 6/1.897 = ${c.n(c.pt('rms').x)}$ — завышен в 3.16 раза. Adam: ровно $\alpha = ${c.n(c.pt('adam').x)}$.` },
+          {
+            t: 3,
+            pause: true,
+            text: (c) => {
+              const H = c.H;
+              const LECT = { sgd: [0.6, 1.08, 1.464, '§6.3'], mom: [0.6, 1.62, 2.814, '§6.3'], rms: [0.316, 0.533, 0.708, '§6.4'], adam: [0.1, 0.1999, 0.29962, '§6.5'] };
+              const rows = ['sgd', 'mom', 'rms', 'adam'].map((k) => {
+                const sim = [1, 2, 3].map((t) => H[k].points[t].x);
+                const ok = sim.every((v, i) => Math.abs(v - LECT[k][i]) < 6e-4);
+                return `<tr><td style="color:${OPTIMIZERS[k].color}" class="pr-2 font-semibold">${k === 'sgd' ? 'GD' : OPTIMIZERS[k].name}</td>` +
+                  sim.map((v) => `<td class="pr-2 font-mono">${v.toFixed(k === 'adam' ? 5 : 3)}</td>`).join('') +
+                  `<td class="font-mono text-slate-400">${LECT[k][3]} ${ok ? '✓' : '✗'}</td></tr>`;
+              }).join('');
+              return T`Три шага против таблиц лекции (значение $w$ после шага):<table class="mt-1.5 text-[12px]"><tr class="text-slate-400"><td></td><td class="pr-2">t=1</td><td class="pr-2">t=2</td><td class="pr-2">t=3</td><td>лекция</td></tr>${rows}</table><div class="mt-1.5">Momentum уже у цели (2.814 из 3), Adam прошёл только 0.3: шаг ≈ $\alpha = 0.1$ на каждом шаге.</div>`;
+            },
+          },
+          { t: 6, text: (c) => T`Шаг 6: Momentum проскочил минимум, $w = ${c.n(c.pt('mom').x)}$ — скорость накоплена ($v \approx 10g$ при постоянном $g$), и её надо погасить. GD подходит монотонно: каждый шаг умножает расстояние до 3 на $1 - 0.1\cdot 2 = 0.8$.` },
+          { t: 11, text: T`GD прошёл 99% пути по loss на шаге 11. Loss падает в $0.8^2 = 0.64$ раза за шаг, $\ln 0.01/\ln 0.64 \approx 10.3$ шага. На идеальной параболе с одной осью GD с хорошим $\eta$ трудно обогнать.` },
+          { t: 33, text: T`Adam — 99% только на шаге 33, медленнее всех (RMSProp — 30). Это не дефект: шаг Adam ≈ $\alpha$ в единицах $w$, а до цели 3 единицы, значит не меньше 30 шагов. В лекции так и сказано: learning rate в Adam — «примерный размер шага в единицах параметра». Преимущество Adam видно, когда осей много и масштабы разные (главы 1–5), а не на одной параболе.` },
+          { t: 60, text: (c) => T`У минимума Adam сам уменьшает шаг: сейчас ${c.ra(c.A.stepMax)}, SNR = ${c.n(c.A.snrX, 2)}. После проскока знак $g$ меняется, $\hat m$ уменьшается быстрее, чем $\sqrt{\hat v}$ (у $v$ память 1000 шагов). Без шума все четыре метода здесь сходятся; разница в поведении у дна видна на шумном овраге (глава 7).` },
+        ],
+      },
+      // ---------------------------------------------------------------- 11
+      {
+        title: 'Контрпример: когда Adam не сходится',
+        setup: {
+          landscape: 'reddi', noiseLevel: 0, alpha: 0.1, beta1: 0, beta2: 0.1,
+          custom: { mom: false, amsgrad: true, b2: 0.1 },
+          show: { adam: true, custom: true }, view: '2d',
+        },
+        beats: [
+          { t: 0, more: 'theory', text: T`Теорема сходимости в статье (§4) обещала, что средний «проигрыш» Adam растёт как $O(\sqrt T)$. В 2018 году Reddi, Kale и Kumar нашли в доказательстве ошибку и построили задачу, где Adam уходит в худшую точку. Задача одномерная: $x \in [-1, 1]$, градиент $+3$ на шагах 1, 4, 7, … и $-1$ на остальных. За три шага сумма $3 - 1 - 1 = +1 > 0$, значит идти надо влево, к $x = -1$ (золотая звезда). Параметры как в их примере: $\beta_1 = 0$, $\beta_2 = 0.1$, $\alpha = 0.1$. Зелёная траектория — AMSGrad с теми же числами.` },
+          { t: 1, text: (c) => T`Шаг 1: $g = 3$, $v_1 = 0.9 \cdot 9 = 8.1$, с поправкой $\hat v_1 = 8.1/0.9 = 9$, шаг $= -0.1 \cdot 3/3 = ${c.n(c.A.dx)}$. Влево, правильно.` },
+          {
+            t: 3,
+            pause: true,
+            text: (c) => {
+              const d = c.H.adam.tel;
+              return T`Шаги 2 и 3: $g = -1$. При $\beta_2 = 0.1$ память $v$ — один-два шага, и большой градиент быстро «забывается»: $\hat v$ = ${c.n(d[2].vhatX, 2)}, потом ${c.n(d[3].vhatX, 2)}. Шаги вправо: ${c.n(d[2].dx)} и ${c.n(d[3].dx)}, почти по $\alpha$ каждый. Шаг 4 снова влево: ${c.n(d[4].dx)}. За период $-0.105 + 0.076 + 0.097 \approx +0.07$: Adam дрейфует вправо, хотя средний градиент говорит идти влево.`;
+            },
+          },
+          { t: 30, text: (c) => T`Шаг 30: Adam $x = ${c.n(c.pt('adam').x, 2)}$, AMSGrad $x = ${c.n(c.pt('custom').x, 2)}$.` },
+          { t: 100, text: (c) => T`Исправление Reddi et al.: брать в знаменатель максимум $v$ за всю историю, $v^{\max}_t = \max(v^{\max}_{t-1}, v_t)$. Знаменатель помнит $+3$ и не уменьшается, поэтому шаги на $-1$ тоже маленькие: за период $-\alpha \cdot 3/3 + 2 \cdot \alpha \cdot 1/3 = -\alpha/3$, влево. Сейчас AMSGrad $x = ${c.n(c.pt('custom').x, 2)}$, Adam $x = ${c.n(c.pt('adam').x, 2)}$.` },
+          {
+            t: 200,
+            text: T`Почему на практике этого почти не видно: при $\beta_2 = 0.999$ знаменатель помнит около 1000 шагов и большой градиент не забывает. Проверьте:`,
+            actions: [
+              { label: 'β₂ = 0.999 для обоих', apply: (s) => { s.beta2 = 0.999; s.custom.b2 = 0.999; } },
+              { label: 'β₂ = 0.1', apply: (s) => { s.beta2 = 0.1; s.custom.b2 = 0.1; } },
+            ],
+          },
+          { t: 300, text: T`Итог: Adam не гарантирует сходимость, но контрпример требует малого $\beta_2$. Статья про AMSGrad получила награду за лучшую работу на ICLR 2018, а на обычных задачах выигрыш редкий. В «Конструкторе» на других ландшафтах AMSGrad совпадает с Adam почти до пикселя. Поэтому в PyTorch у Adam по умолчанию <code>amsgrad=False</code>.` },
+        ],
+      },
+
+      // ---------------------------------------------------------------- 12
+      {
+        title: 'Что было дальше: AdamW, Adafactor, LAMB, Lion',
+        setup: { landscape: 'rosenbrock', noiseLevel: 0.12, show: { adam: true, lion: true }, view: '3d', camera: 'iso' },
+        beats: [
+          { t: 0, more: 'after', text: T`После 2015 года Adam стал оптимизатором по умолчанию, и почти все следующие работы — его правки. AdamW (2017/2019) выносит weight decay из адаптивного шага (L03 §6.6). Adafactor (2018) экономит память: $v$ для матрицы $n \times m$ хранится как суммы по строкам и столбцам, $n + m$ чисел вместо $n \cdot m$. LAMB (2019) масштабирует шаг каждого слоя на $\lVert w \rVert / \lVert \text{update} \rVert$, чтобы учить с огромными батчами. Lion (2023) нашли автоматическим поиском программ — он на экране.` },
+          { t: 1, text: (c) => T`Lion (розовая): $c = 0.9\,m + 0.1\,g$, шаг $-\alpha\,\mathrm{sign}(c)$, затем $m \leftarrow 0.99\,m + 0.01\,g$. Нет ни $v$, ни деления, только знак. Поэтому шаг всегда ровно $\alpha$ по каждой оси: сейчас ${c.n(c.at('lion').stepMax, 4)} = ${c.ra(c.at('lion').stepMax)}.` },
+          { t: 60, text: (c) => T`На этом участке Lion быстрее: шаг не затухает. Loss на шаге 60: Lion ${c.n(c.H.lion.losses[60], 3)}, Adam ${c.n(c.H.adam.losses[60], 3)}.` },
+          { t: 200, hl: ['chart-loss-card'], text: (c) => T`Цена видна у дна: шаг $\alpha$ по каждой оси не уменьшается, и точка прыгает. Loss на шаге 300: Lion ${c.n(c.H.lion.losses[300], 4)}, Adam ${c.n(c.H.adam.losses[300], 4)}. Поэтому авторы советуют брать lr в 3–10 раз меньше, чем у AdamW, и обязательно расписание lr. Зато состояние одно ($m$) вместо двух ($m$, $v$): в учёте L03 §6.5 это 12 байт на параметр вместо 16.` },
+          { t: 300, text: T`Что берут для LLM сейчас: AdamW, $\beta_1 = 0.9$, $\beta_2 = 0.95$, $\varepsilon$ от $10^{-8}$ до $10^{-5}$, weight decay около 0.1, warmup и cosine (L03 §6.7), clipping по глобальной норме (§6.8). Внутри это те же строки (1)–(4), разобранные в главах 2–5.` },
+        ],
+      },
+    ];
+
+
+    // Ссылки «подробнее» из реплик на adam_deep_dive.md (лежит рядом с HTML)
+    const DEEP_DIVE = 'adam_deep_dive.md';
+    const DEEP_SECTIONS = {
+      problem: '1. Задача', history: '2. Родословная', line1: '3. Строка (1)', line2: '4. Строка (2)',
+      line4: '5. Строка (4)', bias: '6. Строка (3)', snr: '7. SNR', special: '8. Частные случаи',
+      defaults: '9. Числа по умолчанию', theory: '10. Теория и практика', after: '11. Что было дальше',
+    };
+    [
+      [1, 0, 'problem'], [2, 30, 'line1'], [3, 0, 'history'], [4, 1, 'bias'], [5, 0, 'bias'],
+      [6, 40, 'line4'], [6, 150, 'line4'], [7, 20, 'snr'], [7, 0, 'line2'], [9, 0, 'history'], [9, 5, 'defaults'],
+      [9, 200, 'theory'], [10, 33, 'line4'], [4, 0, 'special'],
+    ].forEach(([ch, t, id]) => {
+      const b = STORY[ch].beats.find((x) => x.t === t);
+      if (b) b.more = id;
+      else console.warn('нет реплики', ch, t);
+    });
+
+    /**
+     * =========================================================================
+     * 6. СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+     * =========================================================================
+     */
+    const DEFAULT_SHOW = { sgd: false, mom: true, rms: false, nobias: false, lion: false, custom: false, adam: true };
+
+    const state = {
+      viewMode: '3d',
+      landscapeKey: 'rosenbrock',
+      start: { ...LANDSCAPES.rosenbrock.defaultStart },
+      alpha: 0.045,
+      beta1: 0.9,
+      beta2: 0.999,
+      epsilon: 1e-8,
+      noiseLevel: 0.12,
+      sparseEvery: 1,
+      eta: 0.02,
+      betaRms: 0.9,
+      gradScale: 1,
+      custom: { ...CUSTOM_DEFAULT },  // конструктор (таб «Конструктор»)
+      maxSteps: 300,
+      currentStep: 0,
+      isPlaying: false,
+      playbackSpeed: 1,
+      logLoss: true,
+      showVectorField: true,
+      userShow: {},          // ручные переключения легенды (важнее сценария)
+      histories: {},
+      cfg: null,
+      events: [],
+      visKey: '',
+      heatmapCache: null,
+      heatmapCacheKey: '',
+      chapterIdx: 0,         // −1 = свободный режим
+      storyBaseKey: '',
+      storyPause: true,
+      lastBeatIdx: -2,
+      rightTab: 'story',
+      biasAxis: 'Y',
+      formulaAxis: 'X',
+      gridBeta1: 0.9,
+      grid: null,
+      gridKey: '',
+    };
+
+    const noiseSeqCache = generateNoiseSequence(400, 1337);
+
+    function buildCfg() {
+      return {
+        L: LANDSCAPES[state.landscapeKey],
+        start: { ...state.start },
+        alpha: state.alpha, beta1: state.beta1, beta2: state.beta2, epsilon: state.epsilon,
+        eta: state.eta, betaRms: state.betaRms, noiseLevel: state.noiseLevel,
+        sparseEvery: state.sparseEvery, gradScale: state.gradScale, maxSteps: state.maxSteps,
+        noiseSeq: noiseSeqCache,
+        custom: { ...state.custom },
+      };
+    }
+
+    function configKey() {
+      const s = state;
+      return JSON.stringify([s.landscapeKey, +s.start.x.toFixed(4), +s.start.y.toFixed(4), s.alpha, s.beta1, s.beta2,
+        s.epsilon, s.noiseLevel, s.sparseEvery, s.eta, s.betaRms, s.gradScale]);
+    }
+
+    function currentChapter() {
+      return state.chapterIdx >= 0 ? STORY[state.chapterIdx] : null;
+    }
+
+    function activeBeatIndex(t = state.currentStep) {
+      const ch = currentChapter();
+      if (!ch) return -1;
+      let idx = -1;
+      ch.beats.forEach((b, i) => { if (b.t <= t) idx = i; });
+      return idx;
+    }
+
+    // Видимость траекторий: сцена главы → show реплик до текущего шага → ручные переключения
+    function effectiveShow() {
+      const ch = currentChapter();
+      const v = { ...DEFAULT_SHOW };
+      if (ch) {
+        Object.keys(v).forEach((k) => (v[k] = false));
+        Object.assign(v, ch.setup.show || {});
+        for (const b of ch.beats) if (b.t <= state.currentStep && b.show) Object.assign(v, b.show);
+      }
+      Object.assign(v, state.userShow);
+      v.adam = v.adam !== false;
+      return v;
+    }
+
+    function simulateAll() {
+      state.cfg = buildCfg();
+      state.histories = simulateConfig(state.cfg);
+      state.visKey = '';
+    }
+
+    function refreshEventsIfNeeded() {
+      const vis = effectiveShow();
+      const key = JSON.stringify(vis);
+      if (key === state.visKey) return false;
+      state.visKey = key;
+      state.events = detectEvents(state.histories, state.cfg, vis);
+      return true;
+    }
+
+    // Числа для текста реплик: телеметрия на шаге t
+    function storyCtx(t) {
+      const H = state.histories;
+      const tt = Math.min(t, state.maxSteps);
+      return {
+        t: tt, H, S: state,
+        A: H.adam.tel[tt],
+        at: (k) => H[k].tel[tt],
+        pt: (k) => H[k].points[tt],
+        n: fmtNum,
+        ra: (v) => `${fmtNum(v / state.alpha, 2)}α`,
+      };
+    }
+
+    function fmtNum(v, d = 3) {
+      if (!Number.isFinite(v)) return '∞';
+      const a = Math.abs(v);
+      if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2).replace('e', '·10^').replace(/\^\+?(-?\d+)/, (m, p) => `^${p}`);
+      return v.toFixed(d);
+    }
+
+    // Число для TeX: 1.2e-5 → 1.2\times10^{-5}; отрицательные в скобках, если wrap
+    function tex(v, d = 4, wrap = false) {
+      if (!Number.isFinite(v)) return '\\infty';
+      const a = Math.abs(v);
+      let s;
+      if (a !== 0 && (a < 1e-3 || a >= 1e5)) {
+        const [m, e] = v.toExponential(2).split('e');
+        s = `${m}\\times10^{${parseInt(e, 10)}}`;
+      } else {
+        s = (+v.toPrecision(d)).toString();
+        if (a >= 1000) s = v.toFixed(1);
+      }
+      return wrap && v < 0 ? `(${s})` : s;
+    }
+
+    function renderMath(el) {
+      if (window.renderMathInElement) {
+        try {
+          window.renderMathInElement(el, {
+            delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+            throwOnError: false,
+          });
+        } catch (e) { /* без KaTeX остаётся исходный текст */ }
+      }
+    }
+
+    function katexStr(s) {
+      if (window.katex) {
+        try { return window.katex.renderToString(s, { throwOnError: false }); } catch (e) { /* fallthrough */ }
+      }
+      return `<code>${s}</code>`;
+    }
+
+    function evalBeatText(beat) {
+      try {
+        return typeof beat.text === 'function' ? beat.text(storyCtx(beat.t)) : beat.text;
+      } catch (e) {
+        console.error(e);
+        return '(ошибка в тексте реплики)';
+      }
+    }
+
+    // ---- Движок 3D/2D перенесён из v1 (3d_2d_adam.html) без изменений логики ----
+    // Мраморная палитра (общая для 3D и 2D): низины — слоновая кость, вершины — сланец.
+    // Почти без насыщенности, чтобы цветные траектории читались на любой высоте.
+    function toRoman(n) {
+      const R = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+      let out = '';
+      for (const [v, r] of R) while (n >= v) { out += r; n -= v; }
+      return out || '0';
+    }
+
+    function colorRamp(t) {
+      t = Math.max(0, Math.min(1, t));
+      const stops = [
+        [250, 246, 236],  // 0.00 слоновая кость
+        [234, 226, 208],  // 0.20 пергамент
+        [214, 205, 186],  // 0.40 травертин
+        [184, 178, 166],  // 0.60 светлый камень
+        [146, 143, 137],  // 0.80 камень
+        [96, 96, 98],     // 1.00 сланец
+      ];
+      const scaled = t * (stops.length - 1);
+      const idx = Math.floor(scaled);
+      const frac = scaled - idx;
+      const c0 = stops[idx];
+      const c1 = stops[Math.min(stops.length - 1, idx + 1)];
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * frac),
+        Math.round(c0[1] + (c1[1] - c0[1]) * frac),
+        Math.round(c0[2] + (c1[2] - c0[2]) * frac),
+      ];
+    }
+
+    /**
+     * =========================================================================
+     * 7. THREE.JS: ПОВЕРХНОСТЬ И ТРАЕКТОРИИ (из v1)
+     * =========================================================================
+     */
+    const threeContainer = document.getElementById('three-container');
+    let scene, camera, renderer, surfaceMesh, wireframeMesh, baseGridGroup, dynamicGroup;
+    let raycaster, mouseNDC;
+
+    // Custom spherical orbit camera state
+    const camOrbit = {
+      theta: -0.68, // azimuth
+      phi: 0.92,    // polar angle from Y-up
+      radius: 10.5,
+      target: new THREE.Vector3(0, 0.8, 0),
+      isDragging: false,
+      isPanning: false,
+      prevX: 0,
+      prevY: 0,
+      downX: 0,
+      downY: 0,
+    };
+
+    function updateCameraPosition() {
+      if (!camera) return;
+      camOrbit.phi = Math.max(0.12, Math.min(Math.PI * 0.48, camOrbit.phi));
+      camOrbit.radius = Math.max(3.5, Math.min(24.0, camOrbit.radius));
+
+      const x = camOrbit.target.x + camOrbit.radius * Math.sin(camOrbit.phi) * Math.sin(camOrbit.theta);
+      const y = camOrbit.target.y + camOrbit.radius * Math.cos(camOrbit.phi);
+      const z = camOrbit.target.z + camOrbit.radius * Math.sin(camOrbit.phi) * Math.cos(camOrbit.theta);
+
+      camera.position.set(x, y, z);
+      camera.lookAt(camOrbit.target);
+    }
+
+    // Map math coordinates (x, y, loss) -> Three.js world space (X, Y_up, Z)
+    function mathToThree(x, y, lossVal, L) {
+      const spanX = L.bounds.xMax - L.bounds.xMin;
+      const spanY = L.bounds.yMax - L.bounds.yMin;
+      const wx = ((x - L.bounds.xMin) / spanX - 0.5) * 7.2;
+      const wz = ((y - L.bounds.yMin) / spanY - 0.5) * 7.2;
+
+      let h = Math.min(L.zCap, Math.max(0, lossVal));
+      if (L.logScaleHeatmap) {
+        h = Math.log10(h + 0.05) - Math.log10(0.05);
+      }
+      const wy = h * L.zScale + 0.25;
+      return new THREE.Vector3(wx, wy, wz);
+    }
+
+    function threeToMath(vec3, L) {
+      const spanX = L.bounds.xMax - L.bounds.xMin;
+      const spanY = L.bounds.yMax - L.bounds.yMin;
+      const x = ((vec3.x / 7.2) + 0.5) * spanX + L.bounds.xMin;
+      const y = ((vec3.z / 7.2) + 0.5) * spanY + L.bounds.yMin;
+      return { x, y };
+    }
+
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xefe9dc);
+      scene.fog = new THREE.FogExp2(0xefe9dc, 0.03);
+
+      const rect = threeContainer.getBoundingClientRect();
+      camera = new THREE.PerspectiveCamera(42, Math.max(1, rect.width) / Math.max(1, rect.height), 0.1, 100);
+      updateCameraPosition();
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(Math.max(100, rect.width), Math.max(100, rect.height));
+      threeContainer.appendChild(renderer.domElement);
+
+      // Lights
+      const ambient = new THREE.AmbientLight(0xfff4e2, 0.78);
+      scene.add(ambient);
+
+      const dirLight1 = new THREE.DirectionalLight(0xfffaf0, 0.8);
+      dirLight1.position.set(6, 12, 7);
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0xe8c98a, 0.3);
+      dirLight2.position.set(-7, 5, -6);
+      scene.add(dirLight2);
+
+      // Base reference grid plane at y = 0 (shows 2D shadow projections)
+      baseGridGroup = new THREE.Group();
+      const gridHelper = new THREE.GridHelper(7.2, 16, 0xa89878, 0xcfc3a8);
+      gridHelper.position.y = 0.0;
+      baseGridGroup.add(gridHelper);
+
+      const basePlaneGeo = new THREE.PlaneGeometry(7.2, 7.2);
+      const basePlaneMat = new THREE.MeshBasicMaterial({
+        color: 0xe4dac4,
+        transparent: true,
+        opacity: 0.6,
+        side: THREE.DoubleSide,
+      });
+      const basePlane = new THREE.Mesh(basePlaneGeo, basePlaneMat);
+      basePlane.rotation.x = -Math.PI / 2;
+      basePlane.position.y = -0.01;
+      baseGridGroup.add(basePlane);
+      scene.add(baseGridGroup);
+
+      dynamicGroup = new THREE.Group();
+      scene.add(dynamicGroup);
+
+      raycaster = new THREE.Raycaster();
+      mouseNDC = new THREE.Vector2();
+
+      // Mouse Orbit & Click-to-set-start handlers
+      const dom = renderer.domElement;
+      dom.addEventListener('mousedown', (e) => {
+        camOrbit.downX = e.clientX;
+        camOrbit.downY = e.clientY;
+        camOrbit.prevX = e.clientX;
+        camOrbit.prevY = e.clientY;
+        if (e.button === 2 || e.shiftKey) {
+          camOrbit.isPanning = true;
+        } else if (e.button === 0) {
+          camOrbit.isDragging = true;
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!camOrbit.isDragging && !camOrbit.isPanning) return;
+        const dx = e.clientX - camOrbit.prevX;
+        const dy = e.clientY - camOrbit.prevY;
+        camOrbit.prevX = e.clientX;
+        camOrbit.prevY = e.clientY;
+
+        if (camOrbit.isDragging) {
+          camOrbit.theta -= dx * 0.0075;
+          camOrbit.phi -= dy * 0.0075;
+          updateCameraPosition();
+        } else if (camOrbit.isPanning) {
+          camOrbit.target.x -= dx * 0.008;
+          camOrbit.target.y += dy * 0.008;
+          updateCameraPosition();
+        }
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        const dist = Math.hypot(e.clientX - camOrbit.downX, e.clientY - camOrbit.downY);
+        const wasLeftClick = camOrbit.isDragging && dist < 5;
+        camOrbit.isDragging = false;
+        camOrbit.isPanning = false;
+
+        // If user clicked without dragging, raycast onto 3D surface to set θ₀!
+        if (wasLeftClick && state.viewMode === '3d' && surfaceMesh) {
+          const r = dom.getBoundingClientRect();
+          mouseNDC.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+          mouseNDC.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+          raycaster.setFromCamera(mouseNDC, camera);
+          const hits = raycaster.intersectObject(surfaceMesh);
+          if (hits.length > 0) {
+            const L = LANDSCAPES[state.landscapeKey];
+            const pt = threeToMath(hits[0].point, L);
+            state.start = {
+              x: Math.max(L.bounds.xMin, Math.min(L.bounds.xMax, pt.x)),
+              y: Math.max(L.bounds.yMin, Math.min(L.bounds.yMax, pt.y)),
+            };
+            fullRefresh(true);
+          }
+        }
+      });
+
+      dom.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      dom.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          camOrbit.radius += e.deltaY * 0.008;
+          updateCameraPosition();
+        },
+        { passive: false }
+      );
+
+      // Touch support for 3D orbit
+      let touchPrev = null;
+      dom.addEventListener(
+        'touchstart',
+        (e) => {
+          if (e.touches.length === 1) {
+            touchPrev = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          }
+        },
+        { passive: true }
+      );
+      dom.addEventListener(
+        'touchmove',
+        (e) => {
+          if (e.touches.length === 1 && touchPrev) {
+            const dx = e.touches[0].clientX - touchPrev.x;
+            const dy = e.touches[0].clientY - touchPrev.y;
+            touchPrev = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            camOrbit.theta -= dx * 0.008;
+            camOrbit.phi -= dy * 0.008;
+            updateCameraPosition();
+          }
+        },
+        { passive: true }
+      );
+    }
+
+    function rebuild3DSurface() {
+      if (!scene) return;
+      if (surfaceMesh) {
+        scene.remove(surfaceMesh);
+        surfaceMesh.geometry.dispose();
+        surfaceMesh.material.dispose();
+      }
+      if (wireframeMesh) {
+        scene.remove(wireframeMesh);
+        wireframeMesh.geometry.dispose();
+        wireframeMesh.material.dispose();
+      }
+
+      const L = LANDSCAPES[state.landscapeKey];
+      const segs = 84;
+      const geo = new THREE.PlaneGeometry(7.2, 7.2, segs, segs);
+      geo.rotateX(-Math.PI / 2);
+
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const heights = new Float32Array(pos.count);
+
+      let minH = Infinity;
+      let maxH = -Infinity;
+
+      for (let i = 0; i < pos.count; i++) {
+        const wx = pos.getX(i);
+        const wz = pos.getZ(i);
+        const { x, y } = threeToMath({ x: wx, z: wz }, L);
+        const loss = L.fn(x, y);
+        const v3 = mathToThree(x, y, loss, L);
+        pos.setY(i, v3.y);
+        heights[i] = v3.y;
+        if (v3.y < minH) minH = v3.y;
+        if (v3.y > maxH) maxH = v3.y;
+      }
+
+      const spanH = Math.max(1e-5, maxH - minH);
+      for (let i = 0; i < pos.count; i++) {
+        const norm = (heights[i] - minH) / spanH;
+        const [r, g, b] = colorRamp(norm);
+        colors[i * 3] = r / 255;
+        colors[i * 3 + 1] = g / 255;
+        colors[i * 3 + 2] = b / 255;
+      }
+
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.82,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      });
+
+      surfaceMesh = new THREE.Mesh(geo, mat);
+      scene.add(surfaceMesh);
+
+      // Subtle wireframe contour mesh for depth perception
+      const wireGeo = new THREE.WireframeGeometry(geo);
+      const wireMat = new THREE.LineBasicMaterial({
+        color: 0x4f463d,
+        transparent: true,
+        opacity: 0.09,
+      });
+      wireframeMesh = new THREE.LineSegments(wireGeo, wireMat);
+      scene.add(wireframeMesh);
+    }
+
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+        group.remove(obj);
+      }
+    }
+
+    function add3DTrajectory(points, uptoStep, L, hexColor, tubeRadius, sphereRadius, isDashed = false) {
+      const limit = Math.min(uptoStep, points.length - 1);
+      const vecs3D = [];
+      const vecsShadow = [];
+
+      for (let i = 0; i <= limit; i++) {
+        const p = points[i];
+        const v3 = mathToThree(p.x, p.y, p.z, L);
+        // Lift slightly above surface (+0.035) to eliminate z-fighting
+        v3.y += 0.035;
+        vecs3D.push(v3);
+        vecsShadow.push(new THREE.Vector3(v3.x, 0.015, v3.z));
+      }
+
+      // 1. 3D Path on Surface
+      if (vecs3D.length >= 2) {
+        if (isDashed) {
+          const lineGeo = new THREE.BufferGeometry().setFromPoints(vecs3D);
+          const lineMat = new THREE.LineDashedMaterial({
+            color: hexColor,
+            dashSize: 0.16,
+            gapSize: 0.1,
+            linewidth: 2,
+          });
+          const line = new THREE.Line(lineGeo, lineMat);
+          line.computeLineDistances();
+          dynamicGroup.add(line);
+        } else {
+          // Deduplicate consecutive identical points for CatmullRomCurve3
+          const cleanPts = [vecs3D[0]];
+          for (let i = 1; i < vecs3D.length; i++) {
+            if (vecs3D[i].distanceToSquared(cleanPts[cleanPts.length - 1]) > 1e-6) {
+              cleanPts.push(vecs3D[i]);
+            }
+          }
+          if (cleanPts.length >= 2) {
+            const curve = new THREE.CatmullRomCurve3(cleanPts);
+            const tubeGeo = new THREE.TubeGeometry(curve, Math.min(260, cleanPts.length * 3), tubeRadius, 8, false);
+            const tubeMat = new THREE.MeshStandardMaterial({
+              color: hexColor,
+              emissive: hexColor,
+              emissiveIntensity: 0.35,
+              roughness: 0.3,
+            });
+            dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+          }
+        }
+
+        // 2. Projected 2D Shadow Path on Bottom Reference Grid (y = 0.015)
+        const shadowGeo = new THREE.BufferGeometry().setFromPoints(vecsShadow);
+        const shadowMat = new THREE.LineBasicMaterial({
+          color: hexColor,
+          transparent: true,
+          opacity: 0.42,
+        });
+        dynamicGroup.add(new THREE.Line(shadowGeo, shadowMat));
+      }
+
+      // 3. Glowing Sphere Head at current timestep t
+      const head = vecs3D[vecs3D.length - 1];
+      const sphereGeo = new THREE.SphereGeometry(sphereRadius, 20, 20);
+      const sphereMat = new THREE.MeshStandardMaterial({
+        color: 0xfffdf6,
+        emissive: hexColor,
+        emissiveIntensity: 0.6,
+        roughness: 0.15,
+      });
+      const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+      sphere.position.copy(head);
+      dynamicGroup.add(sphere);
+
+      // Vertical drop-line from sphere to its 2D floor projection for instant height readability
+      const dropGeo = new THREE.BufferGeometry().setFromPoints([
+        head,
+        new THREE.Vector3(head.x, 0.015, head.z),
+      ]);
+      const dropMat = new THREE.LineDashedMaterial({
+        color: hexColor,
+        dashSize: 0.08,
+        gapSize: 0.08,
+        transparent: true,
+        opacity: 0.5,
+      });
+      const dropLine = new THREE.Line(dropGeo, dropMat);
+      dropLine.computeLineDistances();
+      dynamicGroup.add(dropLine);
+    }
+
+    /**
+     * =========================================================================
+     * 8. 2D: КОНТУРНАЯ КАРТА (из v1)
+     * =========================================================================
+     */
+    const landscapeCanvas = document.getElementById('landscape-canvas');
+    const lCtx = landscapeCanvas.getContext('2d');
+
+    function worldToCanvas(x, y, width, height, bounds) {
+      const px = ((x - bounds.xMin) / (bounds.xMax - bounds.xMin)) * width;
+      const py = height - ((y - bounds.yMin) / (bounds.yMax - bounds.yMin)) * height;
+      return { px, py };
+    }
+
+    function canvasToWorld(px, py, width, height, bounds) {
+      const x = bounds.xMin + (px / width) * (bounds.xMax - bounds.xMin);
+      const y = bounds.yMin + ((height - py) / height) * (bounds.yMax - bounds.yMin);
+      return { x, y };
+    }
+
+    function buildHeatmapOffscreen(width, height) {
+      const cacheKey = `${state.landscapeKey}_${width}x${height}`;
+      if (state.heatmapCache && state.heatmapCacheKey === cacheKey) {
+        return state.heatmapCache;
+      }
+
+      const off = document.createElement('canvas');
+      off.width = width;
+      off.height = height;
+      const ctx = off.getContext('2d');
+      const img = ctx.createImageData(width, height);
+      const data = img.data;
+
+      const L = LANDSCAPES[state.landscapeKey];
+      const vals = new Float32Array(width * height);
+      let minV = Infinity;
+      let maxV = -Infinity;
+
+      for (let py = 0; py < height; py++) {
+        for (let px = 0; px < width; px++) {
+          const { x, y } = canvasToWorld(px, py, width, height, L.bounds);
+          let v = L.fn(x, y);
+          if (L.logScaleHeatmap) {
+            v = Math.log10(Math.max(1e-4, v) + 0.03);
+          }
+          const idx = py * width + px;
+          vals[idx] = v;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+
+      const range = Math.max(1e-6, maxV - minV);
+      const numContours = 18;
+
+      for (let py = 0; py < height; py++) {
+        for (let px = 0; px < width; px++) {
+          const idx = py * width + px;
+          const norm = (vals[idx] - minV) / range;
+          let [r, g, b] = colorRamp(norm);
+
+          const band = norm * numContours;
+          const distToLine = Math.abs(band - Math.round(band));
+          if (distToLine < 0.045) {
+            r = Math.max(0, r - 34);
+            g = Math.max(0, g - 38);
+            b = Math.max(0, b - 42);
+          }
+
+          const p4 = idx * 4;
+          data[p4] = r;
+          data[p4 + 1] = g;
+          data[p4 + 2] = b;
+          data[p4 + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(img, 0, 0);
+
+      // Subtle coordinate grid
+      ctx.strokeStyle = 'rgba(79, 70, 61, 0.10)';
+      ctx.lineWidth = 1;
+      for (let gx = Math.ceil(L.bounds.xMin); gx <= Math.floor(L.bounds.xMax); gx++) {
+        const { px } = worldToCanvas(gx, 0, width, height, L.bounds);
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, height);
+        ctx.stroke();
+      }
+      for (let gy = Math.ceil(L.bounds.yMin); gy <= Math.floor(L.bounds.yMax); gy++) {
+        const { py } = worldToCanvas(0, gy, width, height, L.bounds);
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(width, py);
+        ctx.stroke();
+      }
+
+      state.heatmapCache = off;
+      state.heatmapCacheKey = cacheKey;
+      return off;
+    }
+
+    function drawGradientVectorField(ctx, width, height, L, dpr) {
+      const cols = 18;
+      const rows = 11;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(42, 36, 32, 0.26)';
+      ctx.fillStyle = 'rgba(42, 36, 32, 0.32)';
+      ctx.lineWidth = 1.1 * dpr;
+
+      for (let i = 1; i < cols; i++) {
+        for (let j = 1; j < rows; j++) {
+          const px = (i / cols) * width;
+          const py = (j / rows) * height;
+          const { x, y } = canvasToWorld(px, py, width, height, L.bounds);
+          const { gx, gy } = L.grad(x, y);
+          const norm = Math.hypot(gx, gy);
+          if (norm < 1e-5) continue;
+
+          // Negative gradient direction (descent direction), normalized with soft log length
+          const len = Math.min(18 * dpr, (4 + Math.log1p(norm) * 5) * dpr);
+          const ux = (-gx / norm) * len;
+          const uy = (gy / norm) * len; // Canvas Y is inverted
+
+          const ex = px + ux;
+          const ey = py + uy;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+
+          // Arrowhead
+          const ang = Math.atan2(uy, ux);
+          const head = 3.5 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - head * Math.cos(ang - 0.5), ey - head * Math.sin(ang - 0.5));
+          ctx.lineTo(ex - head * Math.cos(ang + 0.5), ey - head * Math.sin(ang + 0.5));
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function draw2DTrajectory(ctx, points, uptoStep, width, height, bounds, style) {
+      if (!points || points.length === 0) return;
+      const limit = Math.min(uptoStep, points.length - 1);
+
+      ctx.save();
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = style.lineWidth;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      if (style.dashed) ctx.setLineDash([6, 5]);
+
+      ctx.beginPath();
+      for (let i = 0; i <= limit; i++) {
+        const { px, py } = worldToCanvas(points[i].x, points[i].y, width, height, bounds);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = style.color;
+      const stride = limit > 140 ? 3 : 1;
+      for (let i = 1; i < limit; i += stride) {
+        const { px, py } = worldToCanvas(points[i].x, points[i].y, width, height, bounds);
+        ctx.beginPath();
+        ctx.arc(px, py, style.dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const head = points[limit];
+      const { px, py } = worldToCanvas(head.x, head.y, width, height, bounds);
+      ctx.shadowColor = style.color;
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = '#FFFDF6';
+      ctx.beginPath();
+      ctx.arc(px, py, style.headRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(px, py, style.headRadius + 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * 8a. ПОМОЩНИКИ ГРАФИКОВ (из v1)
+     * =========================================================================
+     */
+    function setupHiDPICanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(80, Math.floor(rect.width * dpr));
+      const h = Math.max(60, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return { ctx: canvas.getContext('2d'), w, h, dpr };
+    }
+
+    function drawLineSeries(ctx, series, maxSteps, pad, w, h, minY, maxY, color, lineWidth, dashed = false) {
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+      const rangeY = Math.max(1e-9, maxY - minY);
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      if (dashed) ctx.setLineDash([4, 4]);
+
+      ctx.beginPath();
+      for (let i = 0; i < series.length; i++) {
+        const x = pad.l + (i / Math.max(1, maxSteps)) * plotW;
+        const clamped = Math.max(minY, Math.min(maxY, series[i]));
+        const y = pad.t + plotH - ((clamped - minY) / rangeY) * plotH;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawTimeCursor(ctx, step, maxSteps, pad, w, h, dpr) {
+      const plotW = w - pad.l - pad.r;
+      const x = pad.l + (step / Math.max(1, maxSteps)) * plotW;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(42, 36, 32, 0.5)';
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ctx.beginPath();
+      ctx.moveTo(x, pad.t);
+      ctx.lineTo(x, h - pad.b);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * =========================================================================
+     * 9. СЦЕНА: ТРАЕКТОРИИ В 3D И 2D
+     * =========================================================================
+     */
+    const TRAJ_STYLE = {
+      adam:   { tube: 0.032, sphere: 0.105, lw: 3, dot: 2.2, head: 5.5 },
+      nobias: { tube: 0.024, sphere: 0.08, lw: 2.2, dot: 1.8, head: 4.5 },
+      rms:    { tube: 0.022, sphere: 0.075, lw: 2, dot: 1.5, head: 4 },
+      mom:    { tube: 0.022, sphere: 0.075, lw: 2, dot: 1.5, head: 4 },
+      sgd:    { tube: 0.02, sphere: 0.07, lw: 1.8, dot: 1.4, head: 4 },
+      custom: { tube: 0.024, sphere: 0.08, lw: 2.2, dot: 1.6, head: 4.5 },
+      lion:   { tube: 0.022, sphere: 0.075, lw: 2, dot: 1.5, head: 4 },
+    };
+
+    function update3DScene() {
+      if (!scene) return;
+      clearGroup(dynamicGroup);
+      const L = LANDSCAPES[state.landscapeKey];
+      const t = state.currentStep;
+
+      for (const opt of L.optima) {
+        const vOpt = mathToThree(opt.x, opt.y, L.fn(opt.x, opt.y), L);
+        const star = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.11, 0),
+          new THREE.MeshStandardMaterial({ color: 0xc9a24a, emissive: 0x8a6414, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.3 })
+        );
+        star.position.set(vOpt.x, vOpt.y + 0.12, vOpt.z);
+        dynamicGroup.add(star);
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.012, 0.012, 1.3, 8),
+          new THREE.MeshBasicMaterial({ color: 0xa87a1e, transparent: true, opacity: 0.45 })
+        );
+        beam.position.set(vOpt.x, vOpt.y + 0.65, vOpt.z);
+        dynamicGroup.add(beam);
+      }
+
+      const vStart = mathToThree(state.start.x, state.start.y, L.fn(state.start.x, state.start.y), L);
+      const startMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.085, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0x2a2420, emissive: 0x2a2420, emissiveIntensity: 0.2, roughness: 0.5 })
+      );
+      startMesh.position.set(vStart.x, vStart.y + 0.05, vStart.z);
+      dynamicGroup.add(startMesh);
+
+      const vis = effectiveShow();
+      for (const k of OPT_ORDER) {
+        if (!vis[k]) continue;
+        const st = TRAJ_STYLE[k];
+        add3DTrajectory(state.histories[k].points, t, L, OPTIMIZERS[k].hex, st.tube, st.sphere, OPTIMIZERS[k].dashed);
+      }
+    }
+
+    function render2DLandscape() {
+      const rect = landscapeCanvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(100, Math.floor(rect.width * dpr));
+      const h = Math.max(100, Math.floor(rect.height * dpr));
+      if (landscapeCanvas.width !== w || landscapeCanvas.height !== h) {
+        landscapeCanvas.width = w;
+        landscapeCanvas.height = h;
+      }
+      lCtx.drawImage(buildHeatmapOffscreen(w, h), 0, 0);
+
+      const L = LANDSCAPES[state.landscapeKey];
+      if (state.showVectorField) drawGradientVectorField(lCtx, w, h, L, dpr);
+      const t = state.currentStep;
+
+      for (const opt of L.optima) {
+        const { px, py } = worldToCanvas(opt.x, opt.y, w, h, L.bounds);
+        lCtx.save();
+        lCtx.fillStyle = '#B8861E';
+        lCtx.strokeStyle = '#FFFDF6';
+        lCtx.lineWidth = 1.5 * dpr;
+        lCtx.shadowColor = 'rgba(90, 60, 10, 0.45)';
+        lCtx.shadowBlur = 4 * dpr;
+        const r = 7 * dpr;
+        lCtx.beginPath();
+        lCtx.moveTo(px, py - r);
+        lCtx.lineTo(px + r * 0.7, py);
+        lCtx.lineTo(px, py + r);
+        lCtx.lineTo(px - r * 0.7, py);
+        lCtx.closePath();
+        lCtx.fill();
+        lCtx.stroke();
+        lCtx.shadowBlur = 0;
+        lCtx.fillStyle = '#5E400C';
+        lCtx.font = `italic 600 ${13 * dpr}px 'EB Garamond', Georgia, serif`;
+        lCtx.fillText('min θ*', px + 10 * dpr, py + 4 * dpr);
+        lCtx.restore();
+      }
+
+      const vis = effectiveShow();
+      for (const k of OPT_ORDER) {
+        if (!vis[k]) continue;
+        const st = TRAJ_STYLE[k];
+        draw2DTrajectory(lCtx, state.histories[k].points, t, w, h, L.bounds, {
+          color: OPTIMIZERS[k].color, lineWidth: st.lw * dpr, dotRadius: st.dot * dpr, headRadius: st.head * dpr,
+          dashed: OPTIMIZERS[k].dashed,
+        });
+      }
+
+      const sp = worldToCanvas(state.start.x, state.start.y, w, h, L.bounds);
+      lCtx.save();
+      lCtx.fillStyle = '#2A2420';
+      lCtx.strokeStyle = '#FFFDF6';
+      lCtx.lineWidth = 2 * dpr;
+      lCtx.beginPath();
+      lCtx.arc(sp.px, sp.py, 5.5 * dpr, 0, Math.PI * 2);
+      lCtx.fill();
+      lCtx.stroke();
+      lCtx.font = `italic 600 ${13 * dpr}px 'EB Garamond', Georgia, serif`;
+      lCtx.fillStyle = '#2A2420';
+      lCtx.fillText('Старт θ₀', sp.px + 9 * dpr, sp.py - 7 * dpr);
+      lCtx.restore();
+    }
+
+    function renderLegend() {
+      const vis = effectiveShow();
+      const html = OPT_ORDER.slice().reverse().map((k) => {
+        const o = OPTIMIZERS[k];
+        const line = o.dashed
+          ? `<span class="w-3 h-0.5 border-t-2 border-dashed inline-block" style="border-color:${o.color}"></span>`
+          : `<span class="w-3 h-1 rounded-full inline-block" style="background:${o.color}"></span>`;
+        if (k === 'adam') {
+          return `<span class="flex items-center gap-1.5">${line}<span class="font-semibold" style="color:${o.color}">${o.name}</span></span>`;
+        }
+        return `<label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input type="checkbox" data-opt="${k}" class="legend-toggle rounded w-3.5 h-3.5" style="accent-color:${o.color}" ${vis[k] ? 'checked' : ''} />
+          ${line}<span style="color:${o.color}">${o.name}</span></label>`;
+      }).join('');
+      document.querySelectorAll('.legend-box').forEach((el) => {
+        el.innerHTML = html;
+        el.querySelectorAll('.legend-toggle').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            state.userShow[cb.dataset.opt] = cb.checked;
+            fullRefresh(false);
+          });
+        });
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 10. ГРАФИКИ
+     * =========================================================================
+     */
+    function chartText(ctx, text, x, y, color, dpr, align = 'left') {
+      ctx.save();
+      ctx.font = `500 ${11 * dpr}px 'EB Garamond', Georgia, serif`;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    }
+
+    // Легенда в строку: позиции по реальной ширине текста, чтобы подписи не налезали
+    function chartLegend(ctx, items, dpr, y = 12) {
+      ctx.save();
+      ctx.font = `500 ${11 * dpr}px 'EB Garamond', Georgia, serif`;
+      let x = 8 * dpr;
+      for (const [text, color] of items) {
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y * dpr);
+        x += ctx.measureText(text).width + 9 * dpr;
+      }
+      ctx.restore();
+    }
+
+    function renderCharts() {
+      const maxSteps = state.maxSteps;
+      const t = state.currentStep;
+      const H = state.histories;
+      const vis = effectiveShow();
+      const a = state.alpha;
+
+      // 1. Loss
+      {
+        const { ctx, w, h, dpr } = setupHiDPICanvas(document.getElementById('chart-loss'));
+        ctx.clearRect(0, 0, w, h);
+        const pad = { l: 8 * dpr, r: 8 * dpr, t: 14 * dpr, b: 14 * dpr };
+        const tr = (arr) => arr.map((v) => (state.logLoss ? Math.log10(Math.max(1e-6, v)) : Math.min(25, v)));
+        const series = {};
+        let all = [];
+        for (const k of OPT_ORDER) {
+          if (!vis[k]) continue;
+          series[k] = tr(H[k].losses);
+          all = all.concat(series[k]);
+        }
+        const minY = Math.min(...all);
+        const maxY = Math.max(...all);
+        for (const k of OPT_ORDER) {
+          if (!series[k]) continue;
+          drawLineSeries(ctx, series[k], maxSteps, pad, w, h, minY, maxY, OPTIMIZERS[k].color, (k === 'adam' ? 2.2 : 1.5) * dpr, OPTIMIZERS[k].dashed);
+        }
+        drawTimeCursor(ctx, t, maxSteps, pad, w, h, dpr);
+        const lab = (v) => (state.logLoss ? `10^${v.toFixed(1)}` : v.toFixed(2));
+        chartText(ctx, lab(maxY), w - 6 * dpr, 11 * dpr, '#7A6E5F', dpr, 'right');
+        chartText(ctx, lab(minY), w - 6 * dpr, h - 4 * dpr, '#7A6E5F', dpr, 'right');
+        chartText(ctx, 'шаг t →', 8 * dpr, h - 4 * dpr, '#8C806F', dpr);
+      }
+
+      // 2. Поправка на старт: v, v̂ и 1 − β₂ᵗ
+      {
+        const { ctx, w, h, dpr } = setupHiDPICanvas(document.getElementById('chart-bias'));
+        ctx.clearRect(0, 0, w, h);
+        const pad = { l: 8 * dpr, r: 8 * dpr, t: 18 * dpr, b: 14 * dpr };
+        const tel = H.adam.tel;
+        // если по выбранной оси градиента нет вообще (пример из лекции, ось Y), показываем X
+        let ax = state.biasAxis;
+        if (H.adam.tel.every((d) => d['v' + ax.toLowerCase()] === 0)) ax = ax === 'Y' ? 'X' : 'Y';
+        document.getElementById('bias-axis-label').innerHTML = `v<sub>${ax.toLowerCase()}</sub>`;
+        document.getElementById('toggle-bias-axis').textContent = `ось ${ax}`;
+        const win = Math.min(maxSteps, Math.max(60, Math.ceil(3 / (1 - state.beta2))));
+        const slice = tel.slice(0, win + 1);
+        const rawV = slice.map((d) => d['v' + ax.toLowerCase()]);
+        const corrV = slice.map((d) => d['vhat' + ax]);
+        const corr = slice.map((d, i) => (i === 0 ? 0 : 1 - Math.pow(state.beta2, i)));
+        const maxY = Math.max(1e-12, ...corrV, ...rawV);
+        drawLineSeries(ctx, corr, win, pad, w, h, 0, 1, 'rgba(111, 100, 86, 0.6)', 1.3 * dpr);
+        drawLineSeries(ctx, rawV, win, pad, w, h, 0, maxY, '#3A6290', 2 * dpr, true);
+        drawLineSeries(ctx, corrV, win, pad, w, h, 0, maxY, '#A33327', 2.2 * dpr);
+        if (t <= win) drawTimeCursor(ctx, t, win, pad, w, h, dpr);
+        const sub = ax === 'X' ? 'ₓ' : 'ᵧ';
+        chartLegend(ctx, [[`— v̂${sub}`, '#A33327'], [`-- v${sub}`, '#3A6290'], ['— 1−β₂ᵗ (0…1)', '#8C806F']], dpr);
+        chartText(ctx, `t ≤ ${win}`, w - 6 * dpr, h - 4 * dpr, '#8C806F', dpr, 'right');
+        if (t > 0 && t <= win) {
+          const k = 1 / (1 - Math.pow(state.beta2, t));
+          chartText(ctx, `×${k >= 100 ? k.toFixed(0) : k.toFixed(1)}`, w - 6 * dpr, 12 * dpr, '#2A2420', dpr, 'right');
+        }
+      }
+
+      // 3. Шаг и SNR
+      {
+        const { ctx, w, h, dpr } = setupHiDPICanvas(document.getElementById('chart-step'));
+        ctx.clearRect(0, 0, w, h);
+        const pad = { l: 8 * dpr, r: 8 * dpr, t: 18 * dpr, b: 14 * dpr };
+        const tel = H.adam.tel;
+        const steps = tel.map((d) => d.stepMax);
+        const ceilK = (1 - state.beta1) / Math.sqrt(1 - state.beta2);
+        const ceiling = ceilK > 1 ? a * ceilK : null;
+        let nb = null;
+        if (vis.nobias) nb = H.nobias.tel.map((d) => d.stepMax);
+        let maxY = Math.max(a * 1.45, ...steps.map((v) => Math.min(v, 6 * a)));
+        if (ceiling) maxY = Math.max(maxY, Math.min(ceiling * 1.12, 6 * a));
+        if (nb) maxY = Math.max(maxY, Math.min(Math.max(...nb), 6 * a));
+        const flat = (v) => tel.map(() => v);
+        drawLineSeries(ctx, flat(a), maxSteps, pad, w, h, 0, maxY, 'rgba(111, 100, 86, 0.65)', 1.2 * dpr, true);
+        if (ceiling && ceiling <= maxY) {
+          ctx.save();
+          ctx.setLineDash([1.5 * dpr, 3 * dpr]);
+          drawLineSeries(ctx, flat(ceiling), maxSteps, pad, w, h, 0, maxY, '#2A2420', 1.4 * dpr);
+          ctx.restore();
+        }
+        drawLineSeries(ctx, tel.map((d) => Math.min(1.5, d.snrX) * a), maxSteps, pad, w, h, 0, maxY, 'rgba(184, 134, 30, 0.85)', 1.1 * dpr);
+        drawLineSeries(ctx, tel.map((d) => Math.min(1.5, d.snrY) * a), maxSteps, pad, w, h, 0, maxY, 'rgba(184, 96, 58, 0.85)', 1.1 * dpr);
+        if (nb) drawLineSeries(ctx, nb, maxSteps, pad, w, h, 0, maxY, '#3A6290', 1.6 * dpr, true);
+        if (vis.custom) drawLineSeries(ctx, H.custom.tel.map((d) => Math.min(d.stepMax, 6 * a)), maxSteps, pad, w, h, 0, maxY, '#4F7A28', 1.5 * dpr);
+        drawLineSeries(ctx, steps, maxSteps, pad, w, h, 0, maxY, '#A33327', 2.2 * dpr);
+        drawTimeCursor(ctx, t, maxSteps, pad, w, h, dpr);
+        const items = [['— Adam', '#A33327'], ['— SNRₓ', '#B8861E'], ['— SNRᵧ', '#B8603A'], ['-- α', '#8C806F']];
+        if (vis.custom) items.splice(1, 0, ['— конструктор', '#4F7A28']);
+        if (ceiling) items.push([`··· ${ceilK.toFixed(2)}α`, '#2A2420']);
+        chartLegend(ctx, items, dpr);
+        const cur = tel[Math.min(t, tel.length - 1)];
+        chartText(ctx, `${(cur.stepMax / a).toFixed(2)}α`, w - 6 * dpr, h - 4 * dpr, '#2A2420', dpr, 'right');
+      }
+    }
+
+    // Бейджи показывают Adam, а если он скрыт — первую видимую траекторию
+    function primaryOpt() {
+      const vis = effectiveShow();
+      return ['adam', 'nobias', 'rms', 'mom', 'sgd'].find((k) => vis[k]) || 'adam';
+    }
+
+    function updateBadges() {
+      const t = state.currentStep;
+      const k = primaryOpt();
+      const hist = state.histories[k];
+      const pt = hist.points[t];
+      const loss = hist.losses[t];
+      const optEl = document.getElementById('badge-opt');
+      optEl.textContent = OPTIMIZERS[k].name;
+      optEl.style.color = OPTIMIZERS[k].color;
+      document.getElementById('badge-step').textContent = t;
+      document.getElementById('badge-max-step').textContent = state.maxSteps;
+      document.getElementById('badge-theta-x').textContent = pt.x.toFixed(2);
+      document.getElementById('badge-theta-y').textContent = pt.y.toFixed(2);
+      document.getElementById('badge-loss').textContent = loss < 0.01 ? loss.toExponential(2) : loss.toFixed(3);
+    }
+
+    /**
+     * =========================================================================
+     * 11. ТАБ «ФОРМУЛЫ»: строки (1)–(4) с подстановкой чисел
+     * =========================================================================
+     */
+    function formulaRow(title, texStr, note, accent = 'border-slate-800/90') {
+      return `<div class="formula-row p-2.5 rounded-xl bg-slate-950/90 border ${accent}">
+        <div class="text-[11px] text-slate-400">${title}</div>
+        <div class="mt-1 overflow-x-auto text-slate-100">${katexStr(texStr)}</div>
+        ${note ? `<div class="text-[11px] text-slate-400 mt-1 leading-snug">${note}</div>` : ''}
+      </div>`;
+    }
+
+    function renderFormulas() {
+      const t = state.currentStep;
+      document.getElementById('f-t').textContent = t;
+      document.querySelectorAll('.faxis').forEach((b) => {
+        b.className = `faxis px-2.5 py-1 rounded-md text-[11px] font-semibold ${b.dataset.faxis === state.formulaAxis ? 'bg-sky-500 text-slate-950' : 'text-slate-300'}`;
+      });
+      const body = document.getElementById('formulas-body');
+      const ax = state.formulaAxis;
+      const lo = ax.toLowerCase();
+      const tel = state.histories.adam.tel;
+      const b1 = state.beta1, b2 = state.beta2, a = state.alpha, eps = state.epsilon;
+
+      const header = formulaRow('Adam целиком (алгоритм 1 статьи)',
+        String.raw`\begin{aligned}
+          m_t &= \beta_1 m_{t-1} + (1-\beta_1)\,g_t &(1)\\
+          v_t &= \beta_2 v_{t-1} + (1-\beta_2)\,g_t^2 &(2)\\
+          \hat m_t &= \tfrac{m_t}{1-\beta_1^t},\ \ \hat v_t = \tfrac{v_t}{1-\beta_2^t} &(3)\\
+          \theta_t &= \theta_{t-1} - \alpha\,\tfrac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon} &(4)
+        \end{aligned}`, '', 'border-sky-500/30');
+
+      if (t === 0) {
+        body.innerHTML = header + formulaRow('Шаг 0: инициализация', String.raw`m_0 = 0,\quad v_0 = 0,\quad \theta_0 = (${tex(state.start.x)},\ ${tex(state.start.y)})`,
+          'Моменты стартуют с нуля. Из-за этого первые оценки занижены — это и исправляет строка (3). Сдвиньте ползунок вперёд.');
+        return;
+      }
+
+      const d = tel[t], p = tel[t - 1];
+      const g = d['g' + lo], m = d['m' + lo], v = d['v' + lo], mPrev = p['m' + lo], vPrev = p['v' + lo];
+      const mh = d['mhat' + ax], vh = d['vhat' + ax], step = d['d' + lo], snr = d['snr' + ax];
+      const c1 = d.corr1, c2 = d.corr2;
+      const sparseNote = state.sparseEvery > 1 && ax === 'Y'
+        ? (d.sparseOn ? `На этом шаге градиент по Y <b>пришёл</b> (раз в ${state.sparseEvery} шагов).` : 'На этом шаге градиент по Y не пришёл: g<sub>y</sub> = 0, но m и v продолжают затухать.')
+        : '';
+      const sc = state.gradScale !== 1 ? ` Градиент умножен на ${state.gradScale} (масштаб loss).` : '';
+
+      body.innerHTML = header +
+        formulaRow('Градиент на этом шаге (с шумом мини-батча)', String.raw`g_{${lo},t} = ${tex(g)}`, sparseNote + sc) +
+        formulaRow('(1) Первый момент: сглаженное направление',
+          String.raw`m_t = ${tex(b1, 3)}\cdot ${tex(mPrev, 4, true)} + ${tex(1 - b1, 3)}\cdot ${tex(g, 4, true)} = ${tex(m)}`,
+          `Память ≈ 1/(1−β₁) = ${(1 / (1 - b1 || 1)).toFixed(0)} шагов. Это среднее, а не сумма, поэтому m в тех же единицах, что g.`, 'border-amber-500/30') +
+        formulaRow('(2) Второй момент: типичный размер g²',
+          String.raw`v_t = ${tex(b2, 4)}\cdot ${tex(vPrev)} + ${tex(1 - b2, 3)}\cdot ${tex(g * g)} = ${tex(v)}`,
+          `Память ≈ 1/(1−β₂) = ${(1 / (1 - b2)).toFixed(0)} шагов. Квадрат убирает знак: v оценивает E[g²] = (E[g])² + Var[g].`, 'border-violet-500/30') +
+        formulaRow('(3) Поправка на нулевой старт',
+          String.raw`\hat m_t = \frac{${tex(m)}}{1-${tex(b1, 3)}^{${t}}} = \frac{${tex(m)}}{${tex(c1)}} = ${tex(mh)},\qquad \hat v_t = \frac{${tex(v)}}{${tex(c2)}} = ${tex(vh)}`,
+          `Без поправки m было бы занижено в ${(1 / c1).toFixed(2)} раза, v — в ${(1 / c2) >= 100 ? (1 / c2).toFixed(0) : (1 / c2).toFixed(2)} раза.`, 'border-sky-500/30') +
+        formulaRow('(4) Шаг',
+          String.raw`\Delta\theta_${lo} = -${tex(a)}\cdot\frac{${tex(mh, 4, false)}}{\sqrt{${tex(vh)}} + ${tex(eps)}} = ${tex(step)} \;=\; ${tex(step / a, 3)}\,\alpha`,
+          `Направление — из m̂, масштаб — из √v̂ = ${fmtNum(Math.sqrt(vh), 4)}.`, 'border-teal-500/40') +
+        formulaRow('Сигнал/шум (SNR, §2.1 статьи)',
+          String.raw`\mathrm{SNR}_${lo} = \frac{|\hat m_t|}{\sqrt{\hat v_t}} = \frac{${tex(Math.abs(mh))}}{${tex(Math.sqrt(vh))}} = ${tex(snr, 3)}`,
+          snr > 0.7 ? 'Около 1: градиент стабилен, шаг ≈ α.' : snr < 0.25 ? 'Около 0: знак g скачет (шум или колебания), шаг сам уменьшается.' : 'Промежуточное: часть сигнала, часть шума.');
+    }
+
+    /**
+     * =========================================================================
+     * 12. ТАБ «СЕТКА»: α × β₂, с поправкой и без
+     * =========================================================================
+     */
+    function gridKeyNow() {
+      const s = state;
+      return JSON.stringify([s.landscapeKey, +s.start.x.toFixed(4), +s.start.y.toFixed(4), s.epsilon, s.noiseLevel, s.sparseEvery, s.gradScale]);
+    }
+
+    function gridColor(q) {
+      // q: 0 (нет прогресса) … 1 (в 10⁶ раз ниже)
+      const stops = [[240, 232, 214], [150, 174, 200], [31, 58, 96]];
+      const x = Math.max(0, Math.min(1, q)) * (stops.length - 1);
+      const i = Math.min(stops.length - 2, Math.floor(x));
+      const f = x - i;
+      const c = stops[i].map((v, j) => Math.round(v + (stops[i + 1][j] - v) * f));
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+
+    function renderGrid() {
+      const key = gridKeyNow();
+      if (state.gridKey !== key || !state.grid) {
+        const t0 = performance.now();
+        state.grid = computeGrid(buildCfg());
+        state.gridKey = key;
+        document.getElementById('grid-status').textContent = `${GRID_BETA1.length * 2 * GRID_BETA2.length * GRID_ALPHAS.length} прогонов, ${(performance.now() - t0).toFixed(0)} мс`;
+      }
+      document.querySelectorAll('.gb1').forEach((b) => {
+        b.className = `gb1 px-2.5 py-1 rounded-md text-[11px] font-semibold ${+b.dataset.gb1 === state.gridBeta1 ? 'bg-amber-400 text-slate-950' : 'text-slate-300'}`;
+      });
+
+      const ai = GRID_ALPHAS.reduce((best, v, i) => (Math.abs(Math.log(v / state.alpha)) < Math.abs(Math.log(GRID_ALPHAS[best] / state.alpha)) ? i : best), 0);
+      const bi = GRID_BETA2.reduce((best, v, i) => (Math.abs(Math.log(1 - v) - Math.log(1 - state.beta2)) < Math.abs(Math.log(1 - GRID_BETA2[best]) - Math.log(1 - state.beta2)) ? i : best), 0);
+      const hereB1 = Math.abs(state.beta1 - state.gridBeta1) < 0.05;
+
+      const table = (kind, title) => {
+        const rows = state.grid[`${state.gridBeta1}_${kind}`];
+        let html = `<div><div class="text-xs font-semibold mb-1.5 ${kind === 'adam' ? 'text-teal-300' : 'text-pink-300'}">${title}</div>
+          <div class="grid gap-[3px]" style="grid-template-columns: 54px repeat(${GRID_ALPHAS.length}, minmax(0, 1fr));">`;
+        rows.forEach((row, r) => {
+          html += `<div class="text-[10px] font-mono text-violet-300 flex items-center">β₂=${GRID_BETA2[r]}</div>`;
+          row.forEach((cell, c) => {
+            const lr = Math.log10(Math.max(1e-30, cell.score) / cell.f0);
+            const q = -lr / 6;
+            const here = hereB1 && r === bi && c === ai && kind === 'adam';
+            const bg = cell.escaped ? 'repeating-linear-gradient(45deg,#6E1D16,#6E1D16 3px,#A33327 3px,#A33327 6px)' : lr > 0 ? '#8E1E1E' : gridColor(q);
+            const r0 = Math.round(lr);
+            const label = cell.escaped ? '✕' : lr < -9.5 ? '≤−10' : r0 === 0 ? '0' : String(r0).replace('-', '−');
+            const dark = cell.escaped || lr > 0 || q > 0.55;
+            html += `<div class="grid-cell ${here ? 'here' : ''} ${dark ? 'dark-text' : ''}" style="background:${bg}"
+              data-a="${GRID_ALPHAS[c]}" data-b2="${GRID_BETA2[r]}"
+              title="α = ${GRID_ALPHAS[c].toPrecision(2)}, β₂ = ${GRID_BETA2[r]}, β₁ = ${state.gridBeta1}: log₁₀(loss/loss₀) = ${lr.toFixed(2)}${cell.escaped ? ', вылет за область' : ''}">${label}</div>`;
+          });
+        });
+        html += `<div></div>` + GRID_ALPHAS.map((v, i) => `<div class="text-[9px] font-mono text-sky-300 text-center">${i % 3 === 0 ? (v >= 0.1 ? v.toFixed(1) : v.toExponential(0).replace('e-', 'e−')) : ''}</div>`).join('');
+        html += `</div></div>`;
+        return html;
+      };
+
+      const body = document.getElementById('grid-body');
+      body.innerHTML = table('adam', 'Adam (с поправкой)') + table('nobias', 'Без поправки (строка 3 выключена)') +
+        `<div class="text-[10.5px] text-slate-500">По горизонтали α от 10⁻³ до 1 (шаг ×2.15), по вертикали β₂.</div>`;
+      body.querySelectorAll('.grid-cell').forEach((el) => {
+        el.addEventListener('click', () => {
+          state.alpha = +el.dataset.a;
+          state.beta2 = +el.dataset.b2;
+          state.beta1 = state.gridBeta1;
+          syncSlidersFromState();
+          fullRefresh(true);
+        });
+      });
+      document.getElementById('grid-legend').style.background = `linear-gradient(90deg, ${gridColor(0)}, ${gridColor(0.5)}, ${gridColor(1)})`;
+    }
+
+    /**
+     * =========================================================================
+     * 12a. ТАБ «ПАМЯТЬ β»: веса скользящего среднего и кривая поправки
+     * =========================================================================
+     */
+    function emaStats(beta) {
+      if (beta <= 0) return { mem: 1, half: 1, p90: 1, p99: 1 };
+      const lb = Math.log(beta);
+      return { mem: 1 / (1 - beta), half: Math.log(0.5) / lb, p90: Math.log(0.1) / lb, p99: Math.log(0.01) / lb };
+    }
+
+    function drawKernel(canvasId, beta, color) {
+      const { ctx, w, h, dpr } = setupHiDPICanvas(document.getElementById(canvasId));
+      ctx.clearRect(0, 0, w, h);
+      const pad = { l: 8 * dpr, r: 8 * dpr, t: 14 * dpr, b: 16 * dpr };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const st = emaStats(beta);
+      const N = beta <= 0 ? 6 : Math.min(5000, Math.max(8, Math.ceil(st.p99)));
+      const w0 = 1 - beta;
+      const X = (k) => pad.l + (k / N) * pw;
+      const Y = (v) => pad.t + ph - v * ph;
+      // веса (1−β)β^k, нормированы на вес текущего шага
+      ctx.fillStyle = color;
+      if (N <= 90) {
+        const bw = Math.max(1, (pw / (N + 1)) * 0.75);
+        for (let k = 0; k <= N; k++) {
+          const v = Math.pow(beta, k);
+          ctx.globalAlpha = 0.85;
+          ctx.fillRect(X(k), Y(v), bw, pad.t + ph - Y(v));
+        }
+      } else {
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(X(0), Y(0));
+        for (let i = 0; i <= 200; i++) {
+          const k = (i / 200) * N;
+          ctx.lineTo(X(k), Y(Math.pow(beta, k)));
+        }
+        ctx.lineTo(X(N), Y(0));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // накопленная доля веса 1 − β^(k+1)
+      ctx.strokeStyle = 'rgba(79, 70, 61, 0.75)';
+      ctx.lineWidth = 1.4 * dpr;
+      ctx.beginPath();
+      for (let i = 0; i <= 200; i++) {
+        const k = (i / 200) * N;
+        const y = Y(1 - Math.pow(beta, k + 1));
+        if (i === 0) ctx.moveTo(X(k), y);
+        else ctx.lineTo(X(k), y);
+      }
+      ctx.stroke();
+      // отметки: 50% веса и 1/(1−β)
+      const mark = (k, label, col, row = 0) => {
+        if (k > N) return;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.setLineDash([3 * dpr, 3 * dpr]);
+        ctx.beginPath();
+        ctx.moveTo(X(k), pad.t);
+        ctx.lineTo(X(k), pad.t + ph);
+        ctx.stroke();
+        ctx.restore();
+        chartText(ctx, label, X(k) + 3 * dpr, pad.t + (9 + 11 * row) * dpr, col, dpr);
+      };
+      if (beta > 0) {
+        mark(st.half, `50%: ${st.half.toFixed(st.half < 10 ? 1 : 0)}`, '#2A2420');
+        mark(st.mem, `1/(1−β) = ${st.mem.toFixed(0)}`, color, 1);
+      }
+      chartText(ctx, `вес текущего g: 1−β = ${+w0.toPrecision(3)}`, 8 * dpr, 10 * dpr, '#8C806F', dpr);
+      chartText(ctx, 'k = 0 (сейчас)', 8 * dpr, h - 4 * dpr, '#7A6E5F', dpr);
+      chartText(ctx, `${N} шагов назад`, w - 6 * dpr, h - 4 * dpr, '#7A6E5F', dpr, 'right');
+    }
+
+    function memText(beta, name) {
+      if (beta <= 0) return `${name} = 0: среднее равно текущему значению, памяти нет.`;
+      const s = emaStats(beta);
+      const f = (v) => (v < 10 ? v.toFixed(1) : v.toFixed(0));
+      return `Память ≈ 1/(1−${name}) = ${f(s.mem)} шагов. Половина веса — в последних ${f(s.half)} шагах, 90% — в ${f(s.p90)}, 99% — в ${f(s.p99)}.`;
+    }
+
+    function renderMemory() {
+      drawKernel('chart-kernel1', state.beta1, '#A87A1E');
+      drawKernel('chart-kernel2', state.beta2, '#6E3B87');
+      document.getElementById('mem-text1').textContent = memText(state.beta1, 'β₁');
+      document.getElementById('mem-text2').textContent = memText(state.beta2, 'β₂');
+
+      const { ctx, w, h, dpr } = setupHiDPICanvas(document.getElementById('chart-corr'));
+      ctx.clearRect(0, 0, w, h);
+      const pad = { l: 8 * dpr, r: 8 * dpr, t: 16 * dpr, b: 16 * dpr };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const X = (t) => pad.l + (Math.log10(Math.max(1, t)) / 4) * pw;
+      const Y = (v) => pad.t + ph - v * ph;
+      ctx.strokeStyle = 'rgba(178, 166, 143, 0.45)';
+      ctx.lineWidth = 1;
+      for (let d = 0; d <= 4; d++) {
+        ctx.beginPath();
+        ctx.moveTo(X(10 ** d), pad.t);
+        ctx.lineTo(X(10 ** d), pad.t + ph);
+        ctx.stroke();
+        chartText(ctx, String(10 ** d), X(10 ** d) + (d === 4 ? -2 * dpr : 2 * dpr), h - 4 * dpr, '#7A6E5F', dpr, d === 4 ? 'right' : 'left');
+      }
+      const curve = (beta, col) => {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        for (let i = 0; i <= 300; i++) {
+          const t = Math.pow(10, (i / 300) * 4);
+          const y = Y(1 - Math.pow(beta, t));
+          if (i === 0) ctx.moveTo(X(t), y);
+          else ctx.lineTo(X(t), y);
+        }
+        ctx.stroke();
+      };
+      curve(state.beta1, '#A87A1E');
+      curve(state.beta2, '#6E3B87');
+      ctx.save();
+      ctx.strokeStyle = 'rgba(42, 36, 32, 0.35)';
+      ctx.setLineDash([1.5 * dpr, 3 * dpr]);
+      ctx.beginPath();
+      ctx.moveTo(X(state.maxSteps), pad.t);
+      ctx.lineTo(X(state.maxSteps), pad.t + ph);
+      ctx.stroke();
+      ctx.restore();
+      const t = state.currentStep;
+      if (t > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(42, 36, 32, 0.75)';
+        ctx.setLineDash([3 * dpr, 3 * dpr]);
+        ctx.beginPath();
+        ctx.moveTo(X(t), pad.t);
+        ctx.lineTo(X(t), pad.t + ph);
+        ctx.stroke();
+        ctx.restore();
+        for (const [b, col] of [[state.beta1, '#A87A1E'], [state.beta2, '#6E3B87']]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(X(t), Y(1 - Math.pow(b, t)), 3.5 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      chartLegend(ctx, [['— 1−β₁ᵗ', '#A87A1E'], ['— 1−β₂ᵗ', '#6E3B87']], dpr);
+
+      const s1 = emaStats(state.beta1), s2 = emaStats(state.beta2);
+      const off = (s) => (s.p99 < 10 ? s.p99.toFixed(1) : s.p99.toFixed(0));
+      let txt = `Поправка почти перестаёт действовать (1−βᵗ ≥ 0.99) для m после ${off(s1)} шагов, для v — после ${off(s2)}.`;
+      if (t > 0) {
+        const c1 = 1 - Math.pow(state.beta1, t), c2 = 1 - Math.pow(state.beta2, t);
+        const k = (v) => (v >= 100 ? v.toFixed(0) : v.toFixed(2));
+        txt = `Шаг ${t}: 1−β₁ᵗ = ${c1.toFixed(4)} (m занижено в ${k(1 / c1)} раза), 1−β₂ᵗ = ${c2.toFixed(4)} (v — в ${k(1 / c2)} раза). ` + txt;
+      }
+      document.getElementById('mem-text3').textContent = txt;
+    }
+
+    /**
+     * =========================================================================
+     * 12b. ТАБ «КОНСТРУКТОР»: Adam по частям
+     * =========================================================================
+     */
+    const BUILDER_PRESETS = {
+      adam:    { ...CUSTOM_DEFAULT },
+      nocorr:  { ...CUSTOM_DEFAULT, corr: false },
+      rms:     { ...CUSTOM_DEFAULT, mom: false },
+      sign:    { ...CUSTOM_DEFAULT, mom: false, b2: 0 },
+      nonorm:  { ...CUSTOM_DEFAULT, norm: false },
+      nosqrt:  { ...CUSTOM_DEFAULT, sqrt: false },
+      adagrad: { ...CUSTOM_DEFAULT, mom: false, b2: 0.9999, anneal: true },
+      amsgrad: { ...CUSTOM_DEFAULT, amsgrad: true },
+    };
+
+    function builderName(c) {
+      const b1 = c.mom ? c.b1 : 0;
+      if (!c.norm) return b1 > 0 ? 'SGD с усреднённым градиентом: шаг = α·m̂' : 'обычный SGD: шаг = α·g';
+      if (!c.sqrt) return 'деление на v̂ без корня (такого метода нет — и вот почему)';
+      if (b1 === 0 && c.b2 === 0) return 'signSGD: шаг = α·sign(g)';
+      if (b1 === 0 && c.anneal && c.b2 >= 0.999) return '≈ AdaGrad (статья §5: β₁ = 0, β₂ → 1, α/√t)';
+      if (b1 === 0) return c.corr ? 'RMSProp с поправкой на старт' : 'RMSProp';
+      if (!c.corr) return 'Adam без поправки = RMSProp + momentum';
+      if (c.amsgrad) return 'AMSGrad (Reddi et al., 2018)';
+      return c.anneal ? 'Adam с α/√t (как в теореме §4)' : 'Adam';
+    }
+
+    function renderBuilder(full = true) {
+      const c = state.custom;
+      if (full) {
+        const same = (p) => Object.keys(p).every((k) => p[k] === c[k]);
+        document.querySelectorAll('.bp').forEach((b) => {
+          const on = same(BUILDER_PRESETS[b.dataset.preset]);
+          b.className = `bp px-2 py-1 rounded-md text-[11px] font-semibold border ${on ? 'bg-lime-400 text-slate-950 border-lime-300' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}`;
+        });
+        document.querySelectorAll('#builder-flags input').forEach((cb) => (cb.checked = !!c[cb.dataset.flag]));
+        document.querySelector('#builder-flags input[data-flag="sqrt"]').disabled = !c.norm;
+        document.getElementById('builder-b1').value = String(c.b1);
+        document.getElementById('builder-b1').disabled = !c.mom;
+        document.getElementById('builder-b2').value = String(c.b2);
+
+        const b1 = c.mom ? c.b1 : 0;
+        const lines = [];
+        lines.push(c.mom ? String.raw`m_t &= ${b1}\,m_{t-1} + ${+(1 - b1).toFixed(4)}\,g_t` : String.raw`m_t &= g_t`);
+        if (c.norm) lines.push(String.raw`v_t &= ${c.b2}\,v_{t-1} + ${+(1 - c.b2).toFixed(4)}\,g_t^2`);
+        if (c.norm && c.amsgrad) lines.push(String.raw`v^{\max}_t &= \max(v^{\max}_{t-1},\ v_t)`);
+        const vv = c.amsgrad ? String.raw`v^{\max}_t` : 'v_t';
+        if (c.corr) lines.push(String.raw`\hat m_t &= \tfrac{m_t}{1-${b1}^t}` + (c.norm ? String.raw`,\ \ \hat v_t = \tfrac{${vv}}{1-${c.b2}^t}` : ''));
+        else lines.push(String.raw`\hat m_t &= m_t` + (c.norm ? String.raw`,\ \ \hat v_t = ${vv}` : ''));
+        const lr = c.anneal ? String.raw`\frac{\alpha}{\sqrt t}` : String.raw`\alpha`;
+        const frac = !c.norm ? String.raw`\hat m_t` : c.sqrt ? String.raw`\frac{\hat m_t}{\sqrt{\hat v_t}+\varepsilon}` : String.raw`\frac{\hat m_t}{\hat v_t+\varepsilon}`;
+        lines.push(String.raw`\Delta\theta &= -${lr}\cdot ${frac}`);
+        document.getElementById('builder-formula').innerHTML =
+          `<div class="text-[11px] text-lime-300 font-semibold mb-1">Сейчас это: ${builderName(c)}</div>` +
+          katexStr(String.raw`\begin{aligned}` + lines.join(String.raw`\\`) + String.raw`\end{aligned}`);
+
+        const notes = [];
+        if (!c.mom) notes.push(T`<b class="text-amber-300">Без (1):</b> в числителе свежий $g$. Шум и колебания идут прямо в шаг, а у дна шаг не затухает: $|\hat m|/\sqrt{\hat v} \approx 1$ даже там, где знак $g$ скачет (глава 7). Смотрите график 3.`);
+        if (!c.norm) notes.push(T`<b class="text-violet-300">Без нормировки:</b> шаг $= \alpha\hat m$ зависит от величины градиента. Нажмите «loss ×100» в «Параметрах» — зелёная траектория вылетит, красный Adam не изменится.`);
+        if (c.norm && !c.sqrt) notes.push(T`<b class="text-violet-300">Без корня:</b> $\hat m/\hat v \approx g/g^2 = 1/g$. Шаг измеряется в «единицах $1/g$»: умножьте loss на 100 — шаг станет в 100 раз меньше. Корень нужен, чтобы $\hat m/\sqrt{\hat v}$ было безразмерным.`);
+        if (c.norm && c.sqrt && !c.corr) {
+          const k = (c.mom ? 1 - c.b1 : 1) / Math.sqrt(1 - c.b2);
+          notes.push(T`<b class="text-sky-300">Без (3):</b> первый шаг $= \alpha(1-\beta_1)/\sqrt{1-\beta_2} = ${k.toFixed(2)}\alpha$ вместо $\alpha$${k > 1.05 ? ' — нулевой старт завышает шаг (глава 4)' : ''}.`);
+        }
+        if (c.norm && c.sqrt && b1 === 0 && c.b2 === 0) notes.push(T`<b class="text-lime-300">signSGD:</b> при $\beta_1 = \beta_2 = 0$: $\hat m = g$, $\sqrt{\hat v} = |g|$, шаг $= \alpha\cdot\mathrm{sign}(g)$. Длина шага всегда $\alpha$, поэтому у дна точка прыгает с амплитудой $\alpha$. Adam = «сглаженный знак градиента»: $\beta_1$ и $\beta_2$ добавляют усреднение.`);
+        if (c.amsgrad && c.norm) notes.push(T`<b class="text-rose-300">AMSGrad:</b> $\hat v_t$ берётся из $\max(v_1, \dots, v_t)$, поэтому знаменатель никогда не уменьшается и шаг не может вырасти из-за того, что большой градиент «забылся». На обычных сценах совпадает с Adam почти до пикселя; разница видна на контрпримере (глава 11, ландшафт «Контрпример Reddi»).`);
+        if (c.anneal) notes.push(T`<b class="text-slate-100">$\alpha/\sqrt t$:</b> к шагу 300 шаг в $\sqrt{300} \approx 17$ раз меньше. Так требует теорема сходимости статьи (§4); на практике вместо этого берут константу и расписание learning rate (L03 §6.7).`);
+        if (!notes.length) notes.push(T`Полный Adam: зелёная траектория совпадает с красной. Выключите любую часть или выберите вариант кнопкой выше.`);
+        const el = document.getElementById('builder-text');
+        el.innerHTML = notes.map((n) => `<p>${n}</p>`).join('');
+        renderMath(el);
+      }
+      const H = state.histories;
+      if (!H.custom) return;
+      const t = state.currentStep;
+      const a = state.alpha;
+      const cu = H.custom, ad = H.adam;
+      const fe = (v) => (v < 0.01 ? v.toExponential(1) : v.toFixed(3));
+      document.getElementById('builder-stats').innerHTML =
+        `t=${t}: шаг <span style="color:#4F7A28">${(cu.tel[t].stepMax / a).toFixed(2)}α</span> · Adam <span style="color:#A33327">${(ad.tel[t].stepMax / a).toFixed(2)}α</span><br>` +
+        `loss на шаге ${state.maxSteps}: <span style="color:#4F7A28">${fe(cu.losses[state.maxSteps])}</span> · Adam <span style="color:#A33327">${fe(ad.losses[state.maxSteps])}</span>` +
+        (cu.escapedAt !== null ? ` · <span class="text-rose-400">вылет на шаге ${cu.escapedAt}</span>` : '');
+    }
+
+    /**
+     * =========================================================================
+     * 13. РАССКАЗ: текущая реплика, события, транскрипт, метки на timeline
+     * =========================================================================
+     */
+    const EVENT_COLORS = { escape: '#8E1E1E', spike: '#B04A7A', flip: '#A87A1E', snr: '#B8603A', done: '#4F7A28', sparse: '#3A6290' };
+
+    function timelinePos(t) {
+      // учитываем ширину бегунка (18px): центр бегунка ходит от 9px до (100% − 9px)
+      return `calc(9px + (100% - 18px) * ${t / state.maxSteps})`;
+    }
+
+    function seek(t) {
+      togglePlay(false);
+      state.currentStep = Math.max(0, Math.min(state.maxSteps, t));
+      fullRefresh(false);
+    }
+
+    function renderTimelineMarks() {
+      const ch = currentChapter();
+      const beatsEl = document.getElementById('timeline-marks');
+      beatsEl.innerHTML = ch ? ch.beats.map((b, i) => `<div class="tl-beat" data-t="${b.t}" title="Реплика ${i + 1}, шаг ${b.t}" style="left:${timelinePos(b.t)}"></div>`).join('') : '';
+      const evEl = document.getElementById('timeline-events');
+      evEl.innerHTML = state.events.map((e) => `<div class="tl-mark" data-t="${e.t}" style="left:${timelinePos(e.t)};background:${EVENT_COLORS[e.type]}" title="${e.html.replace(/<[^>]+>/g, '')}"></div>`).join('');
+      [beatsEl, evEl].forEach((el) => el.querySelectorAll('[data-t]').forEach((m) => m.addEventListener('click', () => seek(+m.dataset.t))));
+    }
+
+    function buildTranscript() {
+      const ch = currentChapter();
+      const items = [];
+      if (ch) ch.beats.forEach((b, i) => items.push({ t: b.t, kind: 'beat', i, html: evalBeatText(b) }));
+      state.events.forEach((e) => items.push({ t: e.t, kind: 'ev', html: e.html, type: e.type }));
+      items.sort((p, q) => p.t - q.t || (p.kind === 'beat' ? -1 : 1));
+      const el = document.getElementById('transcript');
+      el.innerHTML = items.length
+        ? items.map((it) => `<div class="tr-row ${it.kind === 'ev' ? 'ev' : ''}" data-t="${it.t}" ${it.kind === 'beat' ? `data-beat="${it.i}"` : ''}>
+            <span class="tr-t" ${it.kind === 'ev' ? `style="color:${EVENT_COLORS[it.type]}"` : ''}>t=${it.t}</span>
+            <div class="tr-body">${it.html}</div></div>`).join('')
+        : '<div class="text-xs text-slate-500 p-2">Событий нет.</div>';
+      renderMath(el);
+      el.querySelectorAll('.tr-row').forEach((row) => row.addEventListener('click', () => seek(+row.dataset.t)));
+      renderTimelineMarks();
+      state.lastBeatIdx = -2;
+    }
+
+    let hlActive = [];
+    function setHighlights(ids) {
+      hlActive.forEach((id) => document.getElementById(id)?.classList.remove('hl-glow'));
+      hlActive = ids || [];
+      hlActive.forEach((id) => document.getElementById(id)?.classList.add('hl-glow'));
+    }
+
+    function freeModeText() {
+      const c = storyCtx(state.currentStep);
+      const d = c.A;
+      if (state.currentStep === 0) return 'Свободный режим: меняйте ландшафт и параметры, кликайте по поверхности, чтобы задать старт. Ниже — события, найденные в текущей симуляции.';
+      return T`Шаг ${c.t}: шаг Adam $= ${c.n(d.stepMax, 4)}$ = ${c.ra(d.stepMax)}, SNR = (${c.n(d.snrX, 2)}, ${c.n(d.snrY, 2)}), поправка $1/(1-\beta_2^t) = ${c.n(1 / d.corr2, 1)}$. Подробности — в табе «Формулы».`;
+    }
+
+    // Ссылка «подробнее» на раздел adam_deep_dive.md (лежит рядом с этим HTML)
+    function moreLink(beat) {
+      if (!beat.more) return '';
+      const sec = DEEP_SECTIONS[beat.more];
+      return `<a href="${DEEP_DIVE}#${beat.more}" target="_blank" rel="noopener" class="block mt-2 text-[11.5px] text-sky-300 hover:text-sky-200 underline underline-offset-2">Подробнее: ${DEEP_DIVE}, §${sec}</a>`;
+    }
+
+    function updateStoryUI() {
+      const ch = currentChapter();
+      const t = state.currentStep;
+      document.getElementById('chapter-num').textContent = ch ? (state.chapterIdx === 0 ? 'Пролог' : `Глава ${toRoman(state.chapterIdx)} из ${toRoman(STORY.length - 1)}`) : 'Свободный режим';
+      document.getElementById('chapter-title').textContent = ch ? ch.title : 'Без сценария';
+      document.getElementById('story-dirty').classList.toggle('hidden', !ch || configKey() === state.storyBaseKey);
+
+      const idx = activeBeatIndex(t);
+      const card = document.getElementById('story-card');
+      const actions = document.getElementById('story-actions');
+      if (!ch) {
+        card.innerHTML = freeModeText();
+        renderMath(card);
+        actions.innerHTML = '';
+        setHighlights([]);
+      } else if (idx !== state.lastBeatIdx) {
+        const beat = ch.beats[idx];
+        card.innerHTML = beat ? evalBeatText(beat) + moreLink(beat) : '';
+        renderMath(card);
+        actions.innerHTML = beat && beat.actions
+          ? beat.actions.map((a, i) => `<button data-act="${i}" class="px-2.5 py-1 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-200 text-[11px] font-semibold">${a.label}</button>`).join('')
+          : '';
+        actions.querySelectorAll('[data-act]').forEach((btn) => btn.addEventListener('click', () => {
+          beat.actions[+btn.dataset.act].apply(state);
+          syncSlidersFromState();
+          fullRefresh(true);
+          state.storyBaseKey = configKey();
+          updateStoryUI();
+        }));
+        setHighlights(beat ? beat.hl : []);
+        state.lastBeatIdx = idx;
+
+        const rows = document.querySelectorAll('#transcript .tr-row[data-beat]');
+        const cur = document.querySelector(`#transcript .tr-row[data-beat="${idx}"]`);
+        if (cur) {
+          const box = document.getElementById('transcript');
+          box.scrollTop = cur.offsetTop - box.offsetTop - 8;
+        }
+        rows.forEach((r) => r.classList.toggle('current', +r.dataset.beat === idx));
+      }
+
+      document.querySelectorAll('#transcript .tr-row').forEach((r) => r.classList.toggle('future', +r.dataset.t > t));
+
+      // События рядом с текущим шагом
+      const near = state.events.filter((e) => e.t <= t && e.t > t - 20).slice(-3).reverse();
+      document.getElementById('story-events').innerHTML = near.map((e) =>
+        `<div class="text-[11px] leading-snug px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800 cursor-pointer" data-t="${e.t}" style="border-left:3px solid ${EVENT_COLORS[e.type]}">${e.html}</div>`).join('');
+      document.querySelectorAll('#story-events [data-t]').forEach((el) => el.addEventListener('click', () => seek(+el.dataset.t)));
+    }
+
+    function loadChapter(idx) {
+      togglePlay(false);
+      state.chapterIdx = idx;
+      document.getElementById('chapter-select').value = String(idx);
+      state.userShow = {};
+      const ch = currentChapter();
+      if (ch) {
+        const s = ch.setup;
+        const L = LANDSCAPES[s.landscape];
+        Object.assign(state, {
+          alpha: L.defaultAlpha, beta1: 0.9, beta2: 0.999, epsilon: 1e-8, noiseLevel: 0.15,
+          sparseEvery: L.defaultSparse, eta: L.defaultEta, betaRms: 0.9, gradScale: 1,
+        });
+        for (const k of ['alpha', 'beta1', 'beta2', 'epsilon', 'noiseLevel', 'sparseEvery', 'eta', 'betaRms', 'gradScale']) {
+          if (s[k] !== undefined) state[k] = s[k];
+        }
+        state.landscapeKey = s.landscape;
+        state.start = { ...(s.start || L.defaultStart) };
+        if (s.custom) state.custom = { ...CUSTOM_DEFAULT, ...s.custom };
+        state.currentStep = 0;
+        state.storyBaseKey = configKey();
+        syncSlidersFromState();
+        if (s.view && s.view !== state.viewMode) setViewMode(s.view, false);
+        if (s.camera) setCamera(s.camera);
+        setTab(s.tab || 'story');
+        selectLandscape(s.landscape, false);
+      } else {
+        state.storyBaseKey = '';
+        fullRefresh(false);
+      }
+      buildTranscript();
+      updateStoryUI();
+    }
+
+    /**
+     * =========================================================================
+     * 14. ОБНОВЛЕНИЕ ЭКРАНА
+     * =========================================================================
+     */
+    function fullRefresh(recompute = true, rebuildSurface = false) {
+      if (recompute) simulateAll();
+      if (rebuildSurface && state.viewMode === '3d') rebuild3DSurface();
+      if (state.currentStep > state.maxSteps) state.currentStep = state.maxSteps;
+
+      const scrubber = document.getElementById('timeline-scrubber');
+      scrubber.max = state.maxSteps;
+      scrubber.value = state.currentStep;
+      document.getElementById('scrubber-max-label').textContent = state.maxSteps;
+
+      const eventsChanged = refreshEventsIfNeeded();
+      if (recompute || eventsChanged) buildTranscript();
+
+      if (state.viewMode === '3d') update3DScene();
+      else render2DLandscape();
+      renderLegend();
+      renderCharts();
+      updateBadges();
+      updateStoryUI();
+      if (state.rightTab === 'formulas') renderFormulas();
+      if (state.rightTab === 'grid' && recompute) renderGrid();
+      if (state.rightTab === 'memory') renderMemory();
+      if (state.rightTab === 'builder') renderBuilder(recompute);
+    }
+
+    function setTab(tab) {
+      state.rightTab = tab;
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.tab-pane').forEach((p) => {
+        const on = p.id === `tab-${tab}`;
+        p.classList.toggle('hidden', !on);
+        p.classList.toggle('flex', on);
+      });
+      if (!state.histories.adam) return;
+      if (tab === 'formulas') renderFormulas();
+      if (tab === 'grid') renderGrid();
+      if (tab === 'memory') renderMemory();
+      if (tab === 'builder') {
+        // открыли конструктор — показываем его траекторию, если её не выключали вручную
+        if (state.userShow.custom === undefined) {
+          state.userShow.custom = true;
+          fullRefresh(false);
+        }
+        renderBuilder(true);
+      }
+    }
+
+    const MODE_ON = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-teal-400 text-slate-950 shadow';
+    const MODE_OFF = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:text-white';
+
+    function setViewMode(mode, redraw = true) {
+      state.viewMode = mode;
+      const is3D = mode === '3d';
+      document.getElementById('mode-3d-btn').className = is3D ? MODE_ON : MODE_OFF;
+      document.getElementById('mode-2d-btn').className = !is3D ? MODE_ON : MODE_OFF;
+      threeContainer.classList.toggle('hidden', !is3D);
+      landscapeCanvas.classList.toggle('hidden', is3D);
+      document.getElementById('controls-3d-overlay').classList.toggle('hidden', !is3D);
+      document.getElementById('controls-2d-overlay').classList.toggle('hidden', is3D);
+      document.getElementById('controls-2d-overlay').classList.toggle('flex', !is3D);
+      document.getElementById('viewport-hint').innerHTML = is3D
+        ? '<span class="inline-block w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span> Вращение: ЛКМ • Зум: колёсико • Старт θ₀: клик по поверхности'
+        : '<span class="inline-block w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span> Клик по карте задаёт старт θ₀';
+      if (!redraw) {
+        if (is3D) onWindowResize();
+        return;
+      }
+      if (is3D) {
+        onWindowResize();
+        rebuild3DSurface();
+        update3DScene();
+      } else {
+        state.heatmapCache = null;
+        render2DLandscape();
+      }
+    }
+
+    const CAMERAS = {
+      iso: { theta: -0.68, phi: 0.92, radius: 10.5, target: [0, 0.8, 0] },
+      top: { theta: 0.0, phi: 0.14, radius: 10.2, target: [0, 0.4, 0] },
+      side: { theta: 0.05, phi: 1.32, radius: 9.8, target: [0, 1.0, 0] },
+    };
+    function setCamera(name) {
+      const c = CAMERAS[name];
+      camOrbit.theta = c.theta;
+      camOrbit.phi = c.phi;
+      camOrbit.radius = c.radius;
+      camOrbit.target.set(...c.target);
+      updateCameraPosition();
+    }
+
+    const TAB_ON = 'landscape-tab px-3 py-1.5 rounded-lg text-[13px] transition bg-sky-400 text-slate-950 shadow-sm';
+    const TAB_OFF = 'landscape-tab px-3 py-1.5 rounded-lg text-[13px] transition bg-slate-900 text-slate-300 border border-slate-800 hover:bg-slate-800';
+
+    function selectLandscape(key, resetStart = true) {
+      state.landscapeKey = key;
+      const L = LANDSCAPES[key];
+      if (resetStart) state.start = { ...L.defaultStart };
+      document.querySelectorAll('.landscape-tab').forEach((btn) => (btn.className = btn.dataset.landscape === key ? TAB_ON : TAB_OFF));
+      document.getElementById('landscape-desc').textContent = L.desc;
+      state.heatmapCache = null;
+      fullRefresh(true, true);
+    }
+
+    /**
+     * =========================================================================
+     * 15. ВОСПРОИЗВЕДЕНИЕ
+     * =========================================================================
+     */
+    let lastFrameTime = 0;
+    function animationLoop(timestamp) {
+      if (state.isPlaying && timestamp - lastFrameTime > 48 / state.playbackSpeed) {
+        lastFrameTime = timestamp;
+        if (state.currentStep < state.maxSteps) {
+          state.currentStep++;
+          fullRefresh(false);
+          const ch = currentChapter();
+          if (state.storyPause && ch && ch.beats.some((b) => b.t === state.currentStep && b.pause)) togglePlay(false);
+        } else {
+          togglePlay(false);
+        }
+      }
+      if (state.viewMode === '3d' && renderer && scene && camera) renderer.render(scene, camera);
+      requestAnimationFrame(animationLoop);
+    }
+
+    function togglePlay(force) {
+      state.isPlaying = typeof force === 'boolean' ? force : !state.isPlaying;
+      if (state.isPlaying && state.currentStep >= state.maxSteps) state.currentStep = 0;
+      document.getElementById('play-icon').textContent = state.isPlaying ? '⏸' : '▶';
+      document.getElementById('play-text').textContent = state.isPlaying ? 'Пауза' : 'Старт';
+    }
+
+    /**
+     * =========================================================================
+     * 16. ПАРАМЕТРЫ И ОБРАБОТЧИКИ
+     * =========================================================================
+     */
+    function syncSlidersFromState() {
+      const set = (id, v, txt) => {
+        document.getElementById(`slider-${id}`).value = v;
+        document.getElementById(`val-${id}`).textContent = txt;
+      };
+      set('alpha', state.alpha, state.alpha.toFixed(3));
+      set('beta1', state.beta1, state.beta1.toFixed(2));
+      set('beta2', state.beta2, state.beta2 >= 0.999 ? state.beta2.toFixed(4).replace(/0$/, '') : state.beta2.toFixed(3));
+      set('noise', state.noiseLevel, state.noiseLevel.toFixed(2));
+      set('sparse', state.sparseEvery, state.sparseEvery === 1 ? 'каждый' : `1/${state.sparseEvery}`);
+      set('eta', state.eta, state.eta.toFixed(3));
+      set('betarms', state.betaRms, state.betaRms.toFixed(3));
+
+      const m1 = 1 / (1 - state.beta1);
+      document.getElementById('hint-beta1').textContent = state.beta1 === 0
+        ? 'β₁ = 0: m = g, Adam становится RMSProp с поправкой (а при β₂ = 0 — signSGD).'
+        : `Память ≈ 1/(1−β₁) = ${m1.toFixed(0)} шагов. Поправка для m: ×${(1 / (1 - state.beta1)).toFixed(1)} на шаге 1.`;
+      const m2 = 1 / (1 - state.beta2);
+      document.getElementById('hint-beta2').textContent =
+        `Память ≈ ${m2.toFixed(0)} шагов. Без поправки шаг 1 был бы ${((1 - state.beta1) / Math.sqrt(1 - state.beta2)).toFixed(2)}α вместо α.`;
+
+      for (const [id, v, txt] of [['beta1', state.beta1, state.beta1.toFixed(2)], ['beta2', state.beta2, state.beta2 >= 0.999 ? state.beta2.toFixed(4).replace(/0$/, '') : state.beta2.toFixed(3)]]) {
+        document.getElementById(`mem-slider-${id}`).value = v;
+        document.getElementById(`mem-val-${id}`).textContent = txt;
+      }
+
+      const btnCls = (on) => `py-1.5 rounded-lg text-xs font-mono font-medium border transition ${on ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}`;
+      document.querySelectorAll('.eps-btn').forEach((b) => (b.className = `eps-btn ${btnCls(Math.abs(+b.dataset.eps - state.epsilon) < 1e-12)}`));
+      document.querySelectorAll('.scale-btn').forEach((b) => (b.className = `scale-btn ${btnCls(+b.dataset.scale === state.gradScale)}`));
+    }
+
+    function bindSlider(id, key, parse = parseFloat) {
+      document.getElementById(`slider-${id}`).addEventListener('input', (e) => {
+        state[key] = parse(e.target.value);
+        syncSlidersFromState();
+        fullRefresh(true);
+      });
+    }
+
+    function wireUI() {
+      const sel = document.getElementById('chapter-select');
+      sel.innerHTML = STORY.map((c, i) => `<option value="${i}">${i === 0 ? '—' : toRoman(i)}. ${c.title}</option>`).join('') + '<option value="-1">Свободный режим</option>';
+      sel.addEventListener('change', () => loadChapter(+sel.value));
+      document.getElementById('chapter-prev').addEventListener('click', () => loadChapter(Math.max(0, (state.chapterIdx < 0 ? STORY.length : state.chapterIdx) - 1)));
+      document.getElementById('chapter-next').addEventListener('click', () => loadChapter(state.chapterIdx < 0 ? 0 : Math.min(STORY.length - 1, state.chapterIdx + 1)));
+      document.getElementById('story-restore').addEventListener('click', () => {
+        const t = state.currentStep;
+        loadChapter(state.chapterIdx);
+        seek(t);
+      });
+      document.getElementById('story-pause').addEventListener('change', (e) => (state.storyPause = e.target.checked));
+      document.getElementById('beat-prev').addEventListener('click', () => {
+        const ch = currentChapter();
+        if (!ch) return;
+        const prev = ch.beats.filter((b) => b.t < state.currentStep).pop();
+        seek(prev ? prev.t : 0);
+      });
+      document.getElementById('beat-next').addEventListener('click', () => {
+        const ch = currentChapter();
+        if (!ch) return;
+        const next = ch.beats.find((b) => b.t > state.currentStep);
+        if (next) seek(next.t);
+        else if (state.chapterIdx < STORY.length - 1) loadChapter(state.chapterIdx + 1);
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+      document.querySelectorAll('.faxis').forEach((b) => b.addEventListener('click', () => { state.formulaAxis = b.dataset.faxis; renderFormulas(); }));
+      document.querySelectorAll('.gb1').forEach((b) => b.addEventListener('click', () => { state.gridBeta1 = +b.dataset.gb1; renderGrid(); }));
+
+      document.querySelectorAll('.help-btn').forEach((b) => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pop = document.getElementById(b.dataset.help);
+        const wasHidden = pop.classList.contains('hidden');
+        document.querySelectorAll('.help-pop').forEach((p) => p.classList.add('hidden'));
+        pop.classList.toggle('hidden', !wasHidden);
+      }));
+      document.addEventListener('click', () => document.querySelectorAll('.help-pop').forEach((p) => p.classList.add('hidden')));
+
+      document.getElementById('mode-3d-btn').addEventListener('click', () => setViewMode('3d'));
+      document.getElementById('mode-2d-btn').addEventListener('click', () => setViewMode('2d'));
+      document.getElementById('cam-iso').addEventListener('click', () => setCamera('iso'));
+      document.getElementById('cam-top').addEventListener('click', () => setCamera('top'));
+      document.getElementById('cam-side').addEventListener('click', () => setCamera('side'));
+
+      document.querySelectorAll('.landscape-tab').forEach((btn) => btn.addEventListener('click', () => {
+        const L = LANDSCAPES[btn.dataset.landscape];
+        state.alpha = L.defaultAlpha;
+        state.eta = L.defaultEta;
+        state.sparseEvery = L.defaultSparse;
+        syncSlidersFromState();
+        selectLandscape(btn.dataset.landscape, true);
+      }));
+
+      landscapeCanvas.addEventListener('click', (e) => {
+        const rect = landscapeCanvas.getBoundingClientRect();
+        const L = LANDSCAPES[state.landscapeKey];
+        state.start = canvasToWorld(e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height, L.bounds);
+        fullRefresh(true);
+      });
+
+      document.getElementById('btn-play').addEventListener('click', () => togglePlay());
+      document.getElementById('btn-reset').addEventListener('click', () => seek(0));
+      document.getElementById('btn-prev').addEventListener('click', () => seek(state.currentStep - 1));
+      document.getElementById('btn-next').addEventListener('click', () => seek(state.currentStep + 1));
+      document.getElementById('btn-speed').addEventListener('click', (e) => {
+        const speeds = [1, 2, 5];
+        state.playbackSpeed = speeds[(speeds.indexOf(state.playbackSpeed) + 1) % speeds.length];
+        e.currentTarget.textContent = `${state.playbackSpeed}x`;
+      });
+      document.getElementById('timeline-scrubber').addEventListener('input', (e) => seek(parseInt(e.target.value, 10)));
+
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+        if (tag === 'button' && e.key === ' ') return; // пробел на кнопке и так её нажимает
+        if (e.key === 'ArrowRight') { e.preventDefault(); seek(state.currentStep + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(state.currentStep - 1); }
+        else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+      });
+
+      bindSlider('alpha', 'alpha');
+      bindSlider('beta1', 'beta1');
+      bindSlider('beta2', 'beta2');
+      bindSlider('noise', 'noiseLevel');
+      bindSlider('sparse', 'sparseEvery', (v) => parseInt(v, 10));
+      bindSlider('eta', 'eta');
+      bindSlider('betarms', 'betaRms');
+      document.querySelectorAll('.eps-btn').forEach((b) => b.addEventListener('click', () => { state.epsilon = +b.dataset.eps; syncSlidersFromState(); fullRefresh(true); }));
+      document.querySelectorAll('.scale-btn').forEach((b) => b.addEventListener('click', () => { state.gradScale = +b.dataset.scale; syncSlidersFromState(); fullRefresh(true); }));
+
+      // Память β: свои ползунки, те же state.beta1 / state.beta2
+      for (const id of ['beta1', 'beta2']) {
+        document.getElementById(`mem-slider-${id}`).addEventListener('input', (e) => {
+          state[id] = parseFloat(e.target.value);
+          syncSlidersFromState();
+          fullRefresh(true);
+        });
+      }
+      document.querySelectorAll('.mem-b2').forEach((b) => b.addEventListener('click', () => {
+        state.beta2 = +b.dataset.b2;
+        syncSlidersFromState();
+        fullRefresh(true);
+      }));
+
+      // Конструктор
+      const builderChanged = () => {
+        state.userShow.custom = true;
+        fullRefresh(true);
+        renderBuilder(true);
+      };
+      document.querySelectorAll('.bp').forEach((b) => b.addEventListener('click', () => {
+        state.custom = { ...BUILDER_PRESETS[b.dataset.preset] };
+        builderChanged();
+      }));
+      document.querySelectorAll('#builder-flags input').forEach((cb) => cb.addEventListener('change', () => {
+        state.custom[cb.dataset.flag] = cb.checked;
+        builderChanged();
+      }));
+      document.getElementById('builder-b1').addEventListener('change', (e) => { state.custom.b1 = +e.target.value; builderChanged(); });
+      document.getElementById('builder-b2').addEventListener('change', (e) => { state.custom.b2 = +e.target.value; builderChanged(); });
+      renderMath(document.getElementById('tab-memory'));
+      renderMath(document.getElementById('builder-flags'));
+
+      document.getElementById('toggle-vecfield').addEventListener('change', (e) => {
+        state.showVectorField = e.target.checked;
+        if (state.viewMode === '2d') render2DLandscape();
+      });
+      document.getElementById('toggle-log-loss').addEventListener('click', (e) => {
+        state.logLoss = !state.logLoss;
+        e.currentTarget.textContent = state.logLoss ? 'log' : 'лин.';
+        renderCharts();
+      });
+      document.getElementById('toggle-bias-axis').addEventListener('click', (e) => {
+        state.biasAxis = state.biasAxis === 'Y' ? 'X' : 'Y';
+        e.currentTarget.textContent = `ось ${state.biasAxis}`;
+        document.getElementById('bias-axis-label').innerHTML = `v<sub>${state.biasAxis.toLowerCase()}</sub>`;
+        renderCharts();
+      });
+      document.getElementById('btn-reset-params').addEventListener('click', () => {
+        const L = LANDSCAPES[state.landscapeKey];
+        Object.assign(state, { alpha: L.defaultAlpha, beta1: 0.9, beta2: 0.999, epsilon: 1e-8, noiseLevel: 0.15,
+          sparseEvery: L.defaultSparse, eta: L.defaultEta, betaRms: 0.9, gradScale: 1 });
+        syncSlidersFromState();
+        fullRefresh(true);
+      });
+    }
+
+    function onWindowResize() {
+      if (state.viewMode === '3d' && renderer && camera) {
+        const rect = threeContainer.getBoundingClientRect();
+        const w = Math.max(100, rect.width);
+        const h = Math.max(100, rect.height);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      } else if (state.histories.adam) {
+        state.heatmapCache = null;
+        render2DLandscape();
+      }
+      if (state.histories.adam) renderCharts();
+    }
+    window.addEventListener('resize', onWindowResize);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initThree();
+      wireUI();
+      setViewMode('3d', false);
+      loadChapter(0);
+      requestAnimationFrame(animationLoop);
+    });
+  </script>
+</body>
+</html>

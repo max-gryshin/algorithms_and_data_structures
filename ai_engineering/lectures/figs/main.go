@@ -20,6 +20,10 @@ var figures = map[string]func() *canvas{
 	"L03_softmax_ce_step.svg": l03SoftmaxCEStep,
 	"L03_gradcheck_eps.svg":   l03GradCheckEps,
 	"L03_gd_steps.svg":        l03GradDescentSteps,
+	"L03_gd_taylor.svg":       l03GDTaylor,
+	"L04_activations.svg":     l04ActivationsFig,
+	"L04_neuron.svg":          l04Neuron,
+	"L04_layer.svg":           l04Layer,
 }
 
 func main() {
